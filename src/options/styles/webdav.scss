@@ -1,0 +1,230 @@
+/* WebDAV Configuration Styles */
+
+.webdav-config {
+  margin: 10px 0;
+  padding: 15px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background-color: var(--sub-bg);
+
+  &.signed-in {
+    background-color: rgba(76, 175, 80, 0.1);
+    border-color: #4caf50;
+  }
+
+  .form-group {
+    margin-bottom: 15px;
+  }
+
+  label {
+    display: block;
+    margin-bottom: 5px;
+    font-weight: bold;
+    color: var(--main-text);
+  }
+
+  input[type="url"],
+  input[type="text"],
+  input[type="password"] {
+    width: 100%;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    font-size: 14px;
+    background-color: var(--main-bg);
+    color: var(--main-text);
+
+    &:focus {
+      outline: none;
+      border-color: var(--highlight);
+      box-shadow: 0 0 3px rgba(54, 178, 178, 0.3);
+    }
+  }
+
+  .caption {
+    margin-top: 5px;
+    font-size: 12px;
+    color: var(--sub-text);
+    line-height: 1.4;
+  }
+
+  .button-group {
+    display: flex;
+    gap: 10px;
+    margin-top: 20px;
+  }
+
+  input[type="button"] {
+    padding: 8px 16px;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    background-color: var(--main-bg);
+    color: var(--main-text);
+    cursor: pointer;
+    font-size: 14px;
+    transition: all 0.2s;
+
+    &:hover:not(:disabled) {
+      background-color: var(--button);
+      border-color: var(--sub-text);
+    }
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+  }
+
+  .connection-status {
+    margin-top: 15px;
+    padding: 10px;
+    border-radius: 3px;
+    font-size: 14px;
+
+    &.success {
+      background-color: rgba(76, 175, 80, 0.1);
+      border: 1px solid rgba(76, 175, 80, 0.3);
+      color: #2e7d32;
+    }
+
+    &.error {
+      background-color: rgba(244, 67, 54, 0.1);
+      border: 1px solid rgba(244, 67, 54, 0.3);
+      color: #c62828;
+    }
+
+    &.info {
+      background-color: rgba(33, 150, 243, 0.1);
+      border: 1px solid rgba(33, 150, 243, 0.3);
+      color: #1565c0;
+    }
+  }
+
+  .sign-out-section {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .signed-in-info {
+    margin: 0;
+    font-weight: bold;
+    color: #2e7d32;
+  }
+}
+
+/* Cloud Sync Button Styles */
+
+.cloud-sync-button {
+  margin: 10px 0;
+
+  .provider-selection {
+    margin-bottom: 15px;
+
+    label {
+      display: block;
+      margin-bottom: 5px;
+      font-weight: bold;
+      color: var(--main-text);
+    }
+  }
+
+  .provider-selector-button {
+    width: 100%;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    background-color: var(--main-bg);
+    color: var(--main-text);
+    cursor: pointer;
+    font-size: 14px;
+    text-align: left;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+
+    &:hover {
+      background-color: var(--button);
+    }
+  }
+
+  .dropdown-arrow {
+    font-size: 12px;
+    color: var(--sub-text);
+  }
+
+  .provider-selector {
+    margin-top: 10px;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    background-color: var(--sub-bg);
+  }
+
+  .provider-option {
+    margin-bottom: 10px;
+
+    &:last-child {
+      margin-bottom: 0;
+    }
+
+    label {
+      display: flex;
+      align-items: center;
+      cursor: pointer;
+      padding: 5px;
+      border-radius: 3px;
+
+      &:hover {
+        background-color: var(--line);
+      }
+    }
+
+    input[type="radio"] {
+      margin-right: 10px;
+    }
+  }
+
+  .provider-icon {
+    width: 20px;
+    height: 20px;
+    margin-right: 8px;
+    vertical-align: middle;
+  }
+
+  .google-drive-section {
+    margin-top: 15px;
+
+    &.signed-in {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px;
+      background-color: rgba(76, 175, 80, 0.1);
+      border: 1px solid #4caf50;
+      border-radius: 3px;
+
+      .signed-in-info {
+        margin: 0;
+        font-weight: bold;
+        color: #2e7d32;
+      }
+    }
+
+    input[type="button"] {
+      padding: 6px 12px;
+      border: 1px solid var(--line);
+      border-radius: 3px;
+      background-color: var(--main-bg);
+      color: var(--main-text);
+      cursor: pointer;
+      font-size: 14px;
+
+      &:hover {
+        background-color: var(--button);
+      }
+    }
+  }
+}
+
+/* Dark theme support is handled by the main theme system */

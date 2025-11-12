@@ -1,6 +1,6 @@
 import browser from "webextension-polyfill";
 import browserInfo from "browser-info";
-import SignInButton from "../options/components/SignInButton";
+import CloudSyncButton from "../options/components/CloudSyncButton";
 import CompressAllSessionsForm from "../options/components/CompressAllSessionsForm";
 import { isEnabledTabGroups, handleSaveTabGroupsChange } from "../common/tabGroups";
 
@@ -294,8 +294,15 @@ export default [
         title: "enabledCloudSyncLabel",
         captions: ["enabledCloudSyncCaptionLabel"],
         type: "extra",
-        extraForm: SignInButton,
+        extraForm: CloudSyncButton,
         childElements: [
+          {
+            id: "cloudProvider",
+            title: "cloudProviderLabel",
+            captions: ["cloudProviderCaptionLabel"],
+            type: "hidden",
+            default: "google_drive"
+          },
           {
             id: "enabledAutoSync",
             title: "enabledAutoSyncLabel",
