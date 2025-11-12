@@ -542,11 +542,23 @@
   "enabledAutoSyncCaptionLabel": {
     "message": "Execute cloud sync when the browser is launched and when the session is saved."
   },
-  "includesAutoSaveToSyncLabel": {
-    "message": "Sync auto save sessions"
+  "syncSessionTypesLabel": {
+    "message": "Session types to sync"
   },
-  "includesAutoSaveToSyncCaptionLabel": {
-    "message": "Upload / download auto save sessions in cloud sync."
+  "syncSessionTypesCaptionLabel": {
+    "message": "Select which types of sessions should be synchronized to the cloud."
+  },
+  "syncUserSavedSessionsLabel": {
+    "message": "User saved sessions"
+  },
+  "syncRegularSessionsLabel": {
+    "message": "Auto save - Regularly"
+  },
+  "syncWinCloseSessionsLabel": {
+    "message": "Auto save - Window closed"
+  },
+  "syncBrowserExitSessionsLabel": {
+    "message": "Auto save - Browser exited"
   },
   "cloudProviderLabel": {
     "message": "Cloud Provider"
