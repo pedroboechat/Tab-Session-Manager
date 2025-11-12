@@ -20,18 +20,33 @@ const getShouldRemoveFiles = (files, sessions, removedQueue) => {
 };
 
 const getShouldDownloadFiles = (files, sessions, shouldRemoveFiles) => {
-  if (!getSettings("includesAutoSaveToSync")) {
-    files = files.filter(
-      file =>
-        !file.appProperties.tag.includes("regular") &&
-        !file.appProperties.tag.includes("winClose") &&
-        !file.appProperties.tag.includes("browserExit")
-    );
-  }
+  // Filter files based on session type settings
+  const syncUserSaved = getSettings("syncUserSavedSessions") !== false; // default true
+  const syncRegular = getSettings("syncRegularSessions") !== false; // default true
+  const syncWinClose = getSettings("syncWinCloseSessions") !== false; // default true
+  const syncBrowserExit = getSettings("syncBrowserExitSessions") !== false; // default true
 
-  // ダウンロードするべきfile:
-  // filesのうち sessionsに存在しない または lastEditedTimeが更新されている
-  // かつ shouldRemovedFilesに含まれない
+  files = files.filter(file => {
+    const tags = file.appProperties.tag || [];
+    
+    // Check if session is auto-save type
+    const isRegular = tags.includes("regular");
+    const isWinClose = tags.includes("winClose");
+    const isBrowserExit = tags.includes("browserExit");
+    const isUserSaved = !isRegular && !isWinClose && !isBrowserExit;
+
+    // Include file if its type is enabled for sync
+    if (isRegular) return syncRegular;
+    if (isWinClose) return syncWinClose;
+    if (isBrowserExit) return syncBrowserExit;
+    if (isUserSaved) return syncUserSaved;
+    
+    return true; // Include by default if type cannot be determined
+  });
+
+  // File to download:
+  // Files that do not exist in the session or whose lastEditedTime has been updated
+  // and are not included in shouldRemovedFiles
   const shouldDownloadFiles = files
     .filter(file => {
       const sameIdSession = sessions.find(session => session.id === file.name);
@@ -45,14 +60,29 @@ const getShouldDownloadFiles = (files, sessions, shouldRemoveFiles) => {
 };
 
 const getShouldUploadSessions = (files, sessions, lastSyncTime) => {
-  if (!getSettings("includesAutoSaveToSync")) {
-    sessions = sessions.filter(
-      session =>
-        !session.tag.includes("regular") &&
-        !session.tag.includes("winClose") &&
-        !session.tag.includes("browserExit")
-    );
-  }
+  // Filter sessions based on session type settings
+  const syncUserSaved = getSettings("syncUserSavedSessions") !== false; // default true
+  const syncRegular = getSettings("syncRegularSessions") !== false; // default true
+  const syncWinClose = getSettings("syncWinCloseSessions") !== false; // default true
+  const syncBrowserExit = getSettings("syncBrowserExitSessions") !== false; // default true
+
+  sessions = sessions.filter(session => {
+    const tags = session.tag || [];
+    
+    // Check if session is auto-save type
+    const isRegular = tags.includes("regular");
+    const isWinClose = tags.includes("winClose");
+    const isBrowserExit = tags.includes("browserExit");
+    const isUserSaved = !isRegular && !isWinClose && !isBrowserExit;
+
+    // Include session if its type is enabled for sync
+    if (isRegular) return syncRegular;
+    if (isWinClose) return syncWinClose;
+    if (isBrowserExit) return syncBrowserExit;
+    if (isUserSaved) return syncUserSaved;
+    
+    return true; // Include by default if type cannot be determined
+  });
 
   // アップロードするべきsession:
   // lastSyncedTime以降に編集されたsessionのうち filesに存在しない または filesに存在するものよりlastEditedTimeが新しい

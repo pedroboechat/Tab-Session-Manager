@@ -311,9 +311,36 @@ export default [
             default: false
           },
           {
-            id: "includesAutoSaveToSync",
-            title: "includesAutoSaveToSyncLabel",
-            captions: ["includesAutoSaveToSyncCaptionLabel"],
+            id: "syncSessionTypesLabel",
+            title: "syncSessionTypesLabel",
+            captions: ["syncSessionTypesCaptionLabel"],
+            type: "none"
+          },
+          {
+            id: "syncUserSavedSessions",
+            title: "syncUserSavedSessionsLabel",
+            captions: [],
+            type: "checkbox",
+            default: true
+          },
+          {
+            id: "syncRegularSessions",
+            title: "syncRegularSessionsLabel",
+            captions: [],
+            type: "checkbox",
+            default: true
+          },
+          {
+            id: "syncWinCloseSessions",
+            title: "syncWinCloseSessionsLabel",
+            captions: [],
+            type: "checkbox",
+            default: true
+          },
+          {
+            id: "syncBrowserExitSessions",
+            title: "syncBrowserExitSessionsLabel",
+            captions: [],
             type: "checkbox",
             default: true
           }
