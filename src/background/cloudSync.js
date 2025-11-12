@@ -6,6 +6,7 @@ import { listFiles, uploadSession, downloadFile, deleteFile } from "./cloudProvi
 import { refreshAccessToken } from "./cloudAuth";
 import { saveSession, updateSession } from "./save";
 import { showSyncErrorBadge, hideBadge } from "./setBadge";
+import Sessions from "./sessions";
 
 const logDir = "background/cloudSync";
 
@@ -98,6 +99,46 @@ const getShouldUploadSessions = (files, sessions, lastSyncTime) => {
   return shouldUploadSessions;
 };
 
+const getShouldDeleteSessions = (files, sessions, lastSyncTime) => {
+  // IMPORTANT: Never delete sessions on first sync (when lastSyncTime === 0)
+  // This protects existing local sessions when initially connecting to cloud
+  if (lastSyncTime === 0) {
+    return [];
+  }
+
+  // Filter sessions based on session type settings
+  const syncUserSaved = getSettings("syncUserSavedSessions") !== false; // default true
+  const syncRegular = getSettings("syncRegularSessions") !== false; // default true
+  const syncWinClose = getSettings("syncWinCloseSessions") !== false; // default true
+  const syncBrowserExit = getSettings("syncBrowserExitSessions") !== false; // default true
+
+  // Sessions to be deleted locally:
+  // Local sessions that existed before lastSyncTime (were synced previously)
+  // but no longer exist in cloud files (deleted on another device)
+  const shouldDeleteSessions = sessions
+    .filter(session => session.lastEditedTime <= lastSyncTime) // Session existed before last sync
+    .filter(session => {
+      const tags = session.tag || [];
+      
+      // Check if session type is enabled for sync
+      const isRegular = tags.includes("regular");
+      const isWinClose = tags.includes("winClose");
+      const isBrowserExit = tags.includes("browserExit");
+      const isUserSaved = !isRegular && !isWinClose && !isBrowserExit;
+
+      // Only consider for deletion if its type is enabled for sync
+      if (isRegular) return syncRegular;
+      if (isWinClose) return syncWinClose;
+      if (isBrowserExit) return syncBrowserExit;
+      if (isUserSaved) return syncUserSaved;
+      
+      return true;
+    })
+    .filter(session => !files.some(file => file.name === session.id)); // Not in cloud
+
+  return shouldDeleteSessions;
+};
+
 const syncStatus = {
   none: "none",
   pending: "pending",
@@ -155,6 +196,7 @@ export const syncCloud = async () => {
   const shouldRemoveFiles = getShouldRemoveFiles(files, sessions, removedQueue);
   const shouldDownloadFiles = getShouldDownloadFiles(files, sessions, shouldRemoveFiles);
   const shouldUploadSessions = getShouldUploadSessions(files, sessions, lastSyncTime);
+  const shouldDeleteSessions = getShouldDeleteSessions(files, sessions, lastSyncTime);
 
   for (const [index, file] of shouldDownloadFiles.entries()) {
     updateSyncStatus(syncStatus.download, index + 1, shouldDownloadFiles.length);
@@ -179,6 +221,15 @@ export const syncCloud = async () => {
   for (const [index, file] of shouldRemoveFiles.entries()) {
     updateSyncStatus(syncStatus.delete, index + 1, shouldRemoveFiles.length);
     await deleteFile(file.id);
+  }
+
+  // Delete local sessions that were deleted on another device
+  for (const session of shouldDeleteSessions) {
+    log.log(logDir, "Deleting local session removed from cloud:", session.id);
+    await Sessions.delete(session.id);
+    await browser.runtime
+      .sendMessage({ message: "deleteSession", id: session.id })
+      .catch(() => {});
   }
 
   setSettings("lastSyncTime", currentTime);
