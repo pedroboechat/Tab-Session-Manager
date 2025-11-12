@@ -2,7 +2,7 @@ import browser from "webextension-polyfill";
 import log from "loglevel";
 import { getSettings, setSettings } from "../settings/settings";
 import getSessions from "./getSessions";
-import { listFiles, uploadSession, downloadFile, deleteFile } from "./cloudAPIs";
+import { listFiles, uploadSession, downloadFile, deleteFile } from "./cloudProviders";
 import { refreshAccessToken } from "./cloudAuth";
 import { saveSession, updateSession } from "./save";
 import { showSyncErrorBadge, hideBadge } from "./setBadge";
@@ -10,8 +10,8 @@ import { showSyncErrorBadge, hideBadge } from "./setBadge";
 const logDir = "background/cloudSync";
 
 const getShouldRemoveFiles = (files, sessions, removedQueue) => {
-  // 削除するべきfile:
-  // filesのうち removedQueueに含まれる かつ sessionsに存在しない
+  // Files to be deleted:
+  // Files in the removedQueue that do not exist in the sessions
   const shouldRemoveFiles = files
     .filter(file => removedQueue.includes(file.name))
     .filter(file => sessions.every(session => session.id !== file.name));
@@ -128,10 +128,15 @@ export const syncCloud = async () => {
 
   for (const [index, file] of shouldDownloadFiles.entries()) {
     updateSyncStatus(syncStatus.download, index + 1, shouldDownloadFiles.length);
-    const downloadedSession = await downloadFile(file.id);
-    const isUpdate = sessions.some(session => session.id === downloadedSession.id);
-    if (isUpdate) updateSession(downloadedSession, true, false, true);
-    else saveSession(downloadedSession, true, true);
+    try {
+      const downloadedSession = await downloadFile(file.id);
+      const isUpdate = sessions.some(session => session.id === downloadedSession.id);
+      if (isUpdate) updateSession(downloadedSession, true, false, true);
+      else saveSession(downloadedSession, true, true);
+    } catch (error) {
+      log.error(logDir, "Failed to download file", file.id, error);
+      // Continue with next file instead of getting stuck
+    }
   }
 
   for (const [index, session] of shouldUploadSessions.entries()) {
@@ -151,11 +156,14 @@ export const syncCloud = async () => {
   isSyncing = false;
   updateSyncStatus(syncStatus.complete);
   updateSyncStatus(syncStatus.none);
+  
+  // Reschedule auto-sync to maintain the sync cycle
+  syncCloudAuto();
 };
 
 export const pushRemovedQueue = id => {
-  const isSignedIn = getSettings("signedInEmail");
-  if (!isSignedIn) return;
+  const { isCloudSyncEnabled } = require("./cloudProviders");
+  if (!isCloudSyncEnabled()) return;
 
   log.log(logDir, "pushRemovedQueue()", id);
   let removedQueue = getSettings("removedQueue") || [];
@@ -163,23 +171,37 @@ export const pushRemovedQueue = id => {
   setSettings("removedQueue", removedQueue);
 };
 
-let autoSyncTimer;
 export const syncCloudAuto = () => {
-  const isLoggedIn = getSettings("signedInEmail");
+  const { isCloudSyncEnabled } = require("./cloudProviders");
   const enabledAutoSync = getSettings("enabledAutoSync");
-  if (!(isLoggedIn && enabledAutoSync)) return;
+  if (!(isCloudSyncEnabled() && enabledAutoSync)) return;
 
-  // 起動時またはセッション保存時に呼び出されるため、10秒以内にServiceWorkerが停止することはない想定
-  clearTimeout(autoSyncTimer);
-  autoSyncTimer = setTimeout(async () => {
-    try {
-      //Check sign in required
+  log.log(logDir, "syncCloudAuto() - scheduling sync alarm");
+  // Use browser alarms instead of setTimeout for reliability in service workers
+  browser.alarms.create("autoSync", { delayInMinutes: 10 / 60 }); // 10 seconds in minutes
+};
+
+// Handle the auto-sync alarm
+export const handleAutoSyncAlarm = async () => {
+  log.log(logDir, "handleAutoSyncAlarm()");
+  const { isCloudSyncEnabled } = require("./cloudProviders");
+  const enabledAutoSync = getSettings("enabledAutoSync");
+  if (!(isCloudSyncEnabled() && enabledAutoSync)) return;
+
+  try {
+    // Check sign in required - handle both Google and WebDAV
+    const provider = require("./cloudProviders").getCurrentProvider();
+    if (provider === "google_drive") {
       await refreshAccessToken(false);
-      syncCloud();
-    } catch (e) {
-      log.error(logDir, "syncCloudAuto()", "Sign in Required");
-      updateSyncStatus(syncStatus.signInRequired);
-      showSyncErrorBadge();
     }
-  }, 10000);
+    // WebDAV doesn't need token refresh, connection is tested on each request
+    await syncCloud();
+    // syncCloud() now handles rescheduling automatically
+  } catch (e) {
+    log.error(logDir, "handleAutoSyncAlarm()", "Sign in Required");
+    updateSyncStatus(syncStatus.signInRequired);
+    showSyncErrorBadge();
+    // On error, still reschedule to try again later
+    syncCloudAuto();
+  }
 };

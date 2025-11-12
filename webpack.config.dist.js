@@ -105,6 +105,7 @@ module.exports = [
     entry: { other: path.resolve(__dirname, `src/common/log.js`) },
     output: getOutput("copiedSource", config.tempDirectory),
     plugins: [
+      ...getMiniCssExtractPlugin(),
       new CopyWebpackPlugin({
         patterns: [
           {

@@ -14,7 +14,8 @@
     "offscreen"
   ],
   "optional_host_permissions": [
-    "https://www.googleapis.com/*"
+    "https://www.googleapis.com/*",
+    "<all_urls>"
   ],
   "options_ui": {
     "page": "options/index.html",

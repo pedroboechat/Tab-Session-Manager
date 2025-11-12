@@ -160,12 +160,17 @@ export default class PopupPage extends Component {
     }
   };
 
-  calcNeedsSync = sessions => {
-    const shouldShowCloudSync = getSettings("signedInEmail");
+  calcNeedsSync = (sessions, syncStatus = null) => {
+    const shouldShowCloudSync = getSettings("signedInEmail") || getSettings("webdavSignedIn");
     const lastSyncTime = getSettings("lastSyncTime");
-    const removedQueue = getSettings("removedQueue");
+    const removedQueue = getSettings("removedQueue") || [];
     const includesAutoSaveToSync = getSettings("includesAutoSaveToSync");
     if (!shouldShowCloudSync) return false;
+
+    // If sync is currently in progress, show the indicator
+    if (syncStatus && syncStatus.status !== "none" && syncStatus.status !== "complete") {
+      return true;
+    }
 
     const shouldDelete = removedQueue.length > 0;
     const shouldUpload = sessions
@@ -225,8 +230,8 @@ export default class PopupPage extends Component {
 
     if (request.isEnd) {
       this.changeFilterValue(this.firstFilterValue);
-      const needsSync = this.calcNeedsSync(this.state.sessions);
       const syncStatus = await browser.runtime.sendMessage({ message: "getSyncStatus" });
+      const needsSync = this.calcNeedsSync(this.state.sessions, syncStatus);
       this.updateTagList(this.state.sessions);
       this.setState({
         isInitSessions: true,
@@ -306,8 +311,13 @@ export default class PopupPage extends Component {
   };
 
   handleUpdateSyncStatus = request => {
-    if (request.syncStatus.status == "pending") this.setState({ needsSync: false });
-    this.setState({ syncStatus: request.syncStatus });
+    const syncStatus = request.syncStatus;
+    // Recalculate needsSync based on current sync status
+    const needsSync = this.calcNeedsSync(this.state.sessions, syncStatus);
+    this.setState({ 
+      syncStatus: syncStatus,
+      needsSync: needsSync
+    });
   };
 
   handleUpdateUndoStatus = request => {

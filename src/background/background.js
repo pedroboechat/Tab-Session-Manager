@@ -35,7 +35,8 @@ import onUpdateAvailableListener from "./onUpdateAvailableListener";
 import { onCommandListener } from "./keyboardShortcuts";
 import { openStartupSessions } from "./startup";
 import { signInGoogle, signOutGoogle } from "./cloudAuth";
-import { syncCloud, syncCloudAuto, getSyncStatus } from "./cloudSync";
+import { signInWebDAV, signOutWebDAV } from "./webdavAuth";
+import { syncCloud, syncCloudAuto, getSyncStatus, handleAutoSyncAlarm } from "./cloudSync";
 import { updateLogLevel, overWriteLogLevel } from "../common/log";
 import { getsearchInfo } from "./search";
 import { recordChange, undo, redo, updateUndoStatus } from "./undo";
@@ -137,6 +138,16 @@ const onMessageListener = async (request, sender, sendResponse) => {
       return await signInGoogle();
     case "signOutGoogle":
       return await signOutGoogle();
+    case "signInWebDAV":
+      return await signInWebDAV(request.serverUrl, request.username, request.password);
+    case "signOutWebDAV":
+      return await signOutWebDAV();
+    case "getWebDAVStatus":
+      const { getWebDAVStatus } = await import("./webdavAuth.js");
+      return getWebDAVStatus();
+    case "testWebDAVConnection":
+      const { testWebDAVCredentials } = await import("./webdavAuth.js");
+      return await testWebDAVCredentials(request.serverUrl, request.username, request.password);
     case "syncCloud":
       return await syncCloud();
     case "getSyncStatus":
@@ -195,6 +206,8 @@ const onAlarmListener = async (alarmInfo) => {
       return autoSaveRegular();
     case "backupSessions":
       return backupSessions();
+    case "autoSync":
+      return handleAutoSyncAlarm();
   }
 }
 

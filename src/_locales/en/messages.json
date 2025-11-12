@@ -548,6 +548,39 @@
   "includesAutoSaveToSyncCaptionLabel": {
     "message": "Upload / download auto save sessions in cloud sync."
   },
+  "cloudProviderLabel": {
+    "message": "Cloud Provider"
+  },
+  "webdavServerUrlLabel": {
+    "message": "Server URL"
+  },
+  "webdavServerUrlPlaceholder": {
+    "message": "https://example.com/remote.php/webdav"
+  },
+  "webdavServerUrlCaptionLabel": {
+    "message": "Enter your WebDAV server URL. Include the full path to your WebDAV directory."
+  },
+  "webdavUsernameLabel": {
+    "message": "Username"
+  },
+  "webdavUsernamePlaceholder": {
+    "message": "Your WebDAV username"
+  },
+  "webdavPasswordLabel": {
+    "message": "Password"
+  },
+  "webdavPasswordPlaceholder": {
+    "message": "Your WebDAV password"
+  },
+  "webdavTestConnectionLabel": {
+    "message": "Test Connection"
+  },
+  "webdavSignedInLabel": {
+    "message": "Signed in to WebDAV: $1"
+  },
+  "googleDriveSignedInLabel": {
+    "message": "Signed in to Google Drive: $1"
+  },
   "popupLabel": {
     "message": "Popup"
   },
