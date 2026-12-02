@@ -437,7 +437,7 @@ export default [
         title: "themeLabel",
         captions: ["themeCaptionLabel"],
         type: "select",
-        default: 'system',
+        default: "system",
         options: [
           {
             name: "lightLabel",

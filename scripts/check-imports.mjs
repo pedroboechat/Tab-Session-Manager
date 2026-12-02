@@ -78,9 +78,7 @@ for (const moduleName of REQUIRED_MODULES) {
   for (const specifier of specifiers) {
     if (specifier.startsWith(".")) {
       if (!specifier.endsWith(".js")) {
-        failures.push(
-          `src/common/${moduleName}: relative import "${specifier}" must end with .js`
-        );
+        failures.push(`src/common/${moduleName}: relative import "${specifier}" must end with .js`);
       }
       continue;
     }
@@ -89,9 +87,7 @@ for (const moduleName of REQUIRED_MODULES) {
 
     const packageName = getPackageName(specifier);
     if (FORBIDDEN_PACKAGES.has(packageName)) {
-      failures.push(
-        `src/common/${moduleName}: browser-bound import "${specifier}" is not allowed`
-      );
+      failures.push(`src/common/${moduleName}: browser-bound import "${specifier}" is not allowed`);
     }
   }
 }

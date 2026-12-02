@@ -53,17 +53,17 @@ test("sign-in checks are provider specific", () => {
     }),
     true
   );
-  assert.equal(
-    resolveProviderSignIn(PROVIDER_TYPES.WEBDAV, { webdavSignedIn: true }),
-    false
-  );
+  assert.equal(resolveProviderSignIn(PROVIDER_TYPES.WEBDAV, { webdavSignedIn: true }), false);
   assert.equal(
     resolveProviderSignIn(PROVIDER_TYPES.WEBDAV, {
       webdavServerUrl: "https://example.com/dav"
     }),
     false
   );
-  assert.equal(resolveProviderSignIn(PROVIDER_TYPES.NONE, { signedInEmail: "a@example.com" }), false);
+  assert.equal(
+    resolveProviderSignIn(PROVIDER_TYPES.NONE, { signedInEmail: "a@example.com" }),
+    false
+  );
 });
 
 test("list results normalize to the typed shape for both providers", () => {
@@ -105,9 +105,15 @@ test("typed provider results keep completeness and failure reasons", () => {
 });
 
 test("invalid provider and malformed list results are typed failures", () => {
-  assert.deepEqual(normalizeListResult(PROVIDER_TYPES.NONE, []), createListFailure("unsupported_provider"));
+  assert.deepEqual(
+    normalizeListResult(PROVIDER_TYPES.NONE, []),
+    createListFailure("unsupported_provider")
+  );
   assert.deepEqual(normalizeListResult("dropbox", []), createListFailure("unsupported_provider"));
-  assert.deepEqual(normalizeListResult(PROVIDER_TYPES.GOOGLE_DRIVE, null), createListFailure("invalid_list_result"));
+  assert.deepEqual(
+    normalizeListResult(PROVIDER_TYPES.GOOGLE_DRIVE, null),
+    createListFailure("invalid_list_result")
+  );
   assert.deepEqual(
     normalizeListResult(PROVIDER_TYPES.WEBDAV, { ok: true, complete: true }),
     createListFailure("invalid_list_result")

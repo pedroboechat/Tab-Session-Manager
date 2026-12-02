@@ -1,10 +1,6 @@
 export const REDACTED_SETTING_VALUE = "***";
 
-export const SECRET_SETTING_IDS = Object.freeze([
-  "webdavPassword",
-  "accessToken",
-  "refreshToken"
-]);
+export const SECRET_SETTING_IDS = Object.freeze(["webdavPassword", "accessToken", "refreshToken"]);
 
 export const EXPORT_EXCLUDED_SETTING_IDS = Object.freeze([
   "cloudSyncState",

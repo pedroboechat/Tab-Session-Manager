@@ -145,9 +145,7 @@ export const getShouldUploadSessions = (files, sessions, state = {}, settings = 
     if (!hasLedgerEntry) return false; // adopt the existing cloud file
 
     const cloudEditedTime = cloudFile.appProperties?.lastEditedTime ?? 0;
-    return (
-      localEditedTime > syncedFiles[session.id] && localEditedTime > cloudEditedTime
-    );
+    return localEditedTime > syncedFiles[session.id] && localEditedTime > cloudEditedTime;
   });
 };
 

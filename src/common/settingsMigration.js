@@ -19,10 +19,8 @@ const isPlainSettingsObject = settings =>
 export const migrateSettingsObject = currentSettings => {
   if (!isPlainSettingsObject(currentSettings)) return {};
 
-  const {
-    [LEGACY_AUTO_SAVE_SYNC_SETTING_ID]: legacyAutoSaveToSync,
-    ...migratedSettings
-  } = currentSettings;
+  const { [LEGACY_AUTO_SAVE_SYNC_SETTING_ID]: legacyAutoSaveToSync, ...migratedSettings } =
+    currentSettings;
 
   if (legacyAutoSaveToSync === false) {
     for (const settingId of AUTO_SAVE_SYNC_SETTING_IDS) {

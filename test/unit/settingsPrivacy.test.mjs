@@ -10,11 +10,7 @@ import {
 } from "../../src/common/settingsPrivacy.js";
 
 test("secret settings are redacted in logs", () => {
-  assert.deepEqual(SECRET_SETTING_IDS, [
-    "webdavPassword",
-    "accessToken",
-    "refreshToken"
-  ]);
+  assert.deepEqual(SECRET_SETTING_IDS, ["webdavPassword", "accessToken", "refreshToken"]);
 
   for (const secretId of SECRET_SETTING_IDS) {
     assert.equal(redactSettingValue(secretId, "super-secret-value"), REDACTED_SETTING_VALUE);

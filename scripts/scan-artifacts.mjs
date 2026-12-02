@@ -57,14 +57,14 @@ const COMMON_WORDS = new Set([
   "http"
 ]);
 
-const isPlaceholder = (value) => {
+const isPlaceholder = value => {
   const trimmed = value.trim();
   return trimmed.length === 0 || PLACEHOLDER_RE.test(trimmed);
 };
 
-const normalize = (text) => text.replace(/\r\n/g, "\n");
+const normalize = text => text.replace(/\r\n/g, "\n");
 
-const isForbiddenArtifactName = (name) => {
+const isForbiddenArtifactName = name => {
   const base = path.posix.basename(name).toLowerCase();
   return base === "credentials.js" || base.startsWith(".env");
 };
@@ -93,8 +93,8 @@ const readCredentialProfile = () => {
   const raw = fs.readFileSync(CREDENTIALS_FILE, "utf8");
   profile.rawNorm = normalize(raw).trim();
   profile.knownSourceText = walk(path.join(ROOT, "src"))
-    .filter((file) => path.resolve(file) !== CREDENTIALS_FILE)
-    .map((file) => normalize(fs.readFileSync(file).toString("latin1")))
+    .filter(file => path.resolve(file) !== CREDENTIALS_FILE)
+    .map(file => normalize(fs.readFileSync(file).toString("latin1")))
     .join("\n");
 
   for (const line of raw.split(/\r?\n/)) {
@@ -157,7 +157,7 @@ const findContentViolations = (text, profile, { checkRawContent }) => {
   return reasons;
 };
 
-const listZipEntries = (zipPath) =>
+const listZipEntries = zipPath =>
   execFileSync("unzip", ["-Z1", zipPath], {
     encoding: "utf8",
     maxBuffer: 32 * 1024 * 1024
@@ -194,7 +194,7 @@ const scanZip = (zipPath, profile, { checkRawContent }) => {
       violations.push(`${entry} :: ${reason}`);
     }
   }
-  return { entries: entries.filter((entry) => !entry.endsWith("/")).length, violations };
+  return { entries: entries.filter(entry => !entry.endsWith("/")).length, violations };
 };
 
 const scanDirectory = (dir, profile, { checkRawContent }) => {
@@ -213,7 +213,7 @@ const scanDirectory = (dir, profile, { checkRawContent }) => {
   return { files: files.length, violations };
 };
 
-const runSelfTest = (profile) => {
+const runSelfTest = profile => {
   const hasRealLiteral = profile.nonOAuthSecrets.size > 0;
   const injected = hasRealLiteral
     ? [...profile.nonOAuthSecrets][0]
@@ -259,7 +259,7 @@ const main = () => {
   }
   const zips = fs
     .readdirSync(DIST)
-    .filter((name) => name.endsWith(".zip"))
+    .filter(name => name.endsWith(".zip"))
     .sort();
   if (zips.length === 0) {
     throw new Error("no dist/*.zip artifacts found; run npm run build first");
@@ -269,7 +269,7 @@ const main = () => {
     /^tab_session_manager-for-firefox-.*\.zip$/,
     /^copiedSource-.*\.zip$/
   ]) {
-    if (!zips.some((name) => pattern.test(name))) {
+    if (!zips.some(name => pattern.test(name))) {
       throw new Error(`missing expected artifact matching ${pattern}`);
     }
   }
@@ -280,7 +280,7 @@ const main = () => {
     const { entries, violations: found } = scanZip(path.join(DIST, zip), profile, {
       checkRawContent: isCopiedSource
     });
-    violations.push(...found.map((violation) => `dist/${zip} :: ${violation}`));
+    violations.push(...found.map(violation => `dist/${zip} :: ${violation}`));
     console.log(`zip dist/${zip}: entries=${entries} violations=${found.length}`);
   }
 
@@ -294,7 +294,7 @@ const main = () => {
       const dir = path.join(ROOT, relative);
       if (!fs.existsSync(dir)) continue;
       const { files, violations: found } = scanDirectory(dir, profile, { checkRawContent });
-      violations.push(...found.map((violation) => `${relative} :: ${violation}`));
+      violations.push(...found.map(violation => `${relative} :: ${violation}`));
       console.log(`dir ${relative}: files=${files} violations=${found.length}`);
     }
   }

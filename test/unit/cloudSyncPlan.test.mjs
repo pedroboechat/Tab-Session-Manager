@@ -142,9 +142,7 @@ test("does not treat file.id equal to the session id as a name match", () => {
 test("matches WebDAV file.id as a filename while matching on file.name (uuid)", () => {
   const uuid = "3f4c0b0e-1f0e-4f4e-9c7a-2f7f4c1d9a11";
   const sessions = [makeSession(uuid, 999)];
-  const files = [
-    { id: `${uuid}.json`, name: uuid, appProperties: { lastEditedTime: 1 } }
-  ];
+  const files = [{ id: `${uuid}.json`, name: uuid, appProperties: { lastEditedTime: 1 } }];
   assert.deepEqual(getShouldUploadSessions(files, sessions, makeState(), ALL_ENABLED), []);
 });
 
@@ -155,13 +153,19 @@ test("matches WebDAV file.id as a filename while matching on file.name (uuid)", 
 test("deletes a previously synced, unedited session missing from a complete list", () => {
   const sessions = [makeSession("s1", 100)];
   const state = makeState({ syncedFiles: { s1: 100 } });
-  assert.deepEqual(getShouldDeleteSessions([makeFile("s2", 1)], sessions, state, ALL_ENABLED), sessions);
+  assert.deepEqual(
+    getShouldDeleteSessions([makeFile("s2", 1)], sessions, state, ALL_ENABLED),
+    sessions
+  );
 });
 
 test("deletes when local equals the ledger time", () => {
   const sessions = [makeSession("s1", 100)];
   const state = makeState({ syncedFiles: { s1: 100 } });
-  assert.deepEqual(getShouldDeleteSessions([makeFile("s2", 1)], sessions, state, ALL_ENABLED), sessions);
+  assert.deepEqual(
+    getShouldDeleteSessions([makeFile("s2", 1)], sessions, state, ALL_ENABLED),
+    sessions
+  );
 });
 
 test("does not delete when syncRemoteDeletions is off, even with a complete list", () => {
@@ -197,7 +201,10 @@ test("does not delete when the cloud list only has malformed entries", () => {
 
 test("does not delete a session that has no ledger entry", () => {
   const sessions = [makeSession("s1", 100)];
-  assert.deepEqual(getShouldDeleteSessions([makeFile("s2", 1)], sessions, makeState(), ALL_ENABLED), []);
+  assert.deepEqual(
+    getShouldDeleteSessions([makeFile("s2", 1)], sessions, makeState(), ALL_ENABLED),
+    []
+  );
 });
 
 test("does not delete a session edited after the ledger time", () => {

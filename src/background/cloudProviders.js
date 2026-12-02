@@ -48,8 +48,7 @@ export const getSignedInProvider = () => {
   return isProviderSignedIn(provider) ? provider : PROVIDER_TYPES.NONE;
 };
 
-export const isCloudSyncEnabled = () =>
-  getSignedInProvider() !== PROVIDER_TYPES.NONE;
+export const isCloudSyncEnabled = () => getSignedInProvider() !== PROVIDER_TYPES.NONE;
 
 const providerDispatch = createProviderDispatch({
   [PROVIDER_TYPES.GOOGLE_DRIVE]: {

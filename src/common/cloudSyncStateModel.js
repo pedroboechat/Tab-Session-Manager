@@ -48,7 +48,8 @@ const cloneProviderState = state => {
   return {
     identity: normalizeIdentity(source.identity),
     lastSuccessfulListAt:
-      typeof source.lastSuccessfulListAt === "number" && Number.isFinite(source.lastSuccessfulListAt)
+      typeof source.lastSuccessfulListAt === "number" &&
+      Number.isFinite(source.lastSuccessfulListAt)
         ? source.lastSuccessfulListAt
         : 0,
     syncedFiles: isObject(source.syncedFiles) ? { ...source.syncedFiles } : {},
@@ -213,9 +214,7 @@ export const migrateLegacyState = (legacy = {}) => {
   if (migrateToWebdav) {
     return {
       [PROVIDER_GOOGLE]: createDefaultProviderState(),
-      [PROVIDER_WEBDAV]: makeMigratedState(
-        getWebdavIdentity(webdavServerUrl, webdavUsername)
-      )
+      [PROVIDER_WEBDAV]: makeMigratedState(getWebdavIdentity(webdavServerUrl, webdavUsername))
     };
   }
 

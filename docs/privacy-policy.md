@@ -33,6 +33,7 @@ The TSM uses external services in the following cases:
 
 If you enable "Cloud sync" function, you can sync session data between different computers using Google Drive.  
 In that case,
+
 - TSM saves Google login information (email address) on local storage.
 - TSM saves session data in the Google Drive App Folder. This data cannot be accessed by other apps or us.
 

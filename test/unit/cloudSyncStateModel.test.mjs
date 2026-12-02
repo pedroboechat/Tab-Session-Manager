@@ -234,10 +234,7 @@ test("migrates legacy WebDAV state into webdav when signed in to WebDAV", () => 
     webdavUsername: "alice"
   });
 
-  assert.equal(
-    result.webdav.identity,
-    "https://dav.example.com/remote.php/dav|alice"
-  );
+  assert.equal(result.webdav.identity, "https://dav.example.com/remote.php/dav|alice");
   assert.equal(result.webdav.lastSuccessfulListAt, 500);
   assert.deepEqual(result.webdav.removedQueue, ["gone"]);
   assert.equal(result.webdav.hasCompletedInitialSync, true);

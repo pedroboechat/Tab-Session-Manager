@@ -19,7 +19,10 @@ test("legacy includesAutoSaveToSync=false disables the three auto-save types", (
 
   const migrated = migrateSettingsObject(legacySettings);
 
-  assert.equal(Object.prototype.hasOwnProperty.call(migrated, LEGACY_AUTO_SAVE_SYNC_SETTING_ID), false);
+  assert.equal(
+    Object.prototype.hasOwnProperty.call(migrated, LEGACY_AUTO_SAVE_SYNC_SETTING_ID),
+    false
+  );
   for (const settingId of AUTO_SAVE_SYNC_SETTING_IDS) {
     assert.equal(migrated[settingId], false);
   }

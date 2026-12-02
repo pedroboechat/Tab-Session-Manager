@@ -44,7 +44,11 @@ export const getProviderLabel = provider => {
  * `cloudProvider` value, so Google Drive stays the default.
  */
 export const resolveActiveProvider = configuredProvider => {
-  if (configuredProvider === undefined || configuredProvider === null || configuredProvider === "") {
+  if (
+    configuredProvider === undefined ||
+    configuredProvider === null ||
+    configuredProvider === ""
+  ) {
     return PROVIDER_TYPES.GOOGLE_DRIVE;
   }
   return isProviderType(configuredProvider) ? configuredProvider : PROVIDER_TYPES.NONE;

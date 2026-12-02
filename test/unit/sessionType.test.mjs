@@ -57,7 +57,10 @@ test("isSessionTypeEnabled treats unknown types as enabled by default", () => {
 
 test("isSessionIncludedInSync combines classification and settings", () => {
   assert.equal(isSessionIncludedInSync(session(["regular"]), { syncRegularSessions: true }), true);
-  assert.equal(isSessionIncludedInSync(session(["regular"]), { syncRegularSessions: false }), false);
+  assert.equal(
+    isSessionIncludedInSync(session(["regular"]), { syncRegularSessions: false }),
+    false
+  );
   assert.equal(
     isSessionIncludedInSync(session(["winClose"]), { syncWinCloseSessions: false }),
     false
@@ -66,10 +69,7 @@ test("isSessionIncludedInSync combines classification and settings", () => {
     isSessionIncludedInSync(session(["browserExit"]), { syncBrowserExitSessions: false }),
     false
   );
-  assert.equal(
-    isSessionIncludedInSync(session([]), { syncUserSavedSessions: false }),
-    false
-  );
+  assert.equal(isSessionIncludedInSync(session([]), { syncUserSavedSessions: false }), false);
   assert.equal(isSessionIncludedInSync(session([]), {}), true);
 });
 
