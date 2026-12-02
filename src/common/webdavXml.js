@@ -49,6 +49,15 @@ const getPropValue = (props, namespaceURI, localName) => {
   return undefined;
 };
 
+const hasSuccessfulProp = (props, namespaceURI, localName) => {
+  for (const prop of props) {
+    if (!prop) continue;
+    if (prop.namespaceURI !== namespaceURI || prop.localName !== localName) continue;
+    if (isSuccessfulStatus(prop.status)) return true;
+  }
+  return false;
+};
+
 const decodeHref = href => {
   try {
     return decodeURIComponent(href);
@@ -95,10 +104,17 @@ const mapResponse = response => {
 
   const displayName = getPropValue(props, DAV_NAMESPACE, "displayname");
   const customId = getPropValue(props, CUSTOM_NAMESPACE, "id");
-  const sessionId =
-    typeof customId === "string" && customId.trim() !== ""
-      ? customId.trim()
-      : fileName.replace(/\.json$/i, "");
+  const hasCustomId =
+    hasSuccessfulProp(props, CUSTOM_NAMESPACE, "id") &&
+    typeof customId === "string" &&
+    customId.trim() !== "";
+  const sessionId = hasCustomId ? customId.trim() : fileName.replace(/\.json$/i, "");
+  // A custom-property block is only usable for sync decisions when both the
+  // edited time and the tag list were returned successfully. Servers without
+  // dead-property support (or a 404 propstat) require a JSON fallback GET.
+  const hasCustomMetadata =
+    hasSuccessfulProp(props, CUSTOM_NAMESPACE, "lastEditedTime") &&
+    hasSuccessfulProp(props, CUSTOM_NAMESPACE, "tag");
 
   const lastModified = getPropValue(props, DAV_NAMESPACE, "getlastmodified") || "";
   const contentType = getPropValue(props, DAV_NAMESPACE, "getcontenttype") || "";
@@ -133,6 +149,8 @@ const mapResponse = response => {
     lastModified,
     contentType,
     size: parseNumber(contentLength),
+    hasCustomMetadata,
+    customId: hasCustomId ? customId.trim() : null,
     appProperties: {
       lastEditedTime,
       tag,

@@ -1,210 +1,62 @@
 import log from "loglevel";
-import { getWebDAVCredentials } from "./webdavAuth";
-import { sliceTextByBytes } from "../common/sliceTextByBytes";
+import { getWebDAVCredentials } from "./webdavCredentials.js";
 import { parsePropfind } from "./offscreen.js";
+import { createWebDAVClient } from "../common/webdavClient.js";
 
 const logDir = "background/webdavAPIs";
 
-// WebDAV XML namespaces
-const DAV_NAMESPACE = "DAV:";
-const CUSTOM_NAMESPACE = "http://tab-session-manager/webdav/";
+const client = createWebDAVClient({
+  fetchImpl: (...args) => fetch(...args),
+  getCredentials: () => getWebDAVCredentials(),
+  parsePropfind,
+  now: () => Date.now()
+});
 
-const extractFilesFromPropfind = async xmlText => {
-  const files = await parsePropfind(xmlText);
-  return files.filter(file => file.fileName.toLowerCase().endsWith(".json"));
-};
-
-/**
- * Make WebDAV request with authentication
- */
-const makeWebDAVRequest = async (url, method, headers = {}, body = null) => {
-  const credentials = getWebDAVCredentials();
-  if (!credentials.serverUrl || !credentials.username || !credentials.password) {
-    throw new Error("WebDAV credentials not configured");
-  }
-
-  const authHeader = "Basic " + btoa(`${credentials.username}:${credentials.password}`);
-  const fullUrl = credentials.serverUrl.replace(/\/$/, "") + url;
-
-  const requestHeaders = {
-    ...headers,
-    Authorization: authHeader,
-    "User-Agent": "TabSessionManager/1.0"
-  };
-
-  // Add Content-Type for PUT requests
-  if (method === "PUT" && body) {
-    requestHeaders["Content-Type"] = "application/json";
-  }
-
-  try {
-    const response = await fetch(fullUrl, {
-      method: method,
-      headers: requestHeaders,
-      body: body
-    });
-
-    if (!response.ok) {
-      throw new Error(`WebDAV request failed: ${response.status} ${response.statusText}`);
-    }
-
-    return response;
-  } catch (error) {
-    log.error(logDir, `makeWebDAVRequest() ${method} ${url}`, error);
-    throw error;
-  }
-};
-
-/**
- * List files from WebDAV server
- */
 export const listFiles = async () => {
   log.log(logDir, "listFiles()");
-
-  try {
-    const response = await makeWebDAVRequest("/", "PROPFIND", {
-      Depth: "1",
-      "Content-Type": "application/xml"
-    });
-
-    const xmlText = await response.text();
-    const files = await extractFilesFromPropfind(xmlText);
-
-    log.log(logDir, "=>listFiles()", files);
-    return files;
-  } catch (error) {
-    log.error(logDir, "listFiles()", error);
-    throw new Error("Failed to list WebDAV files");
+  const result = await client.listFiles();
+  if (!result.ok) {
+    log.error(logDir, "listFiles()", result.reason);
+  } else if (!result.complete) {
+    log.warn(logDir, "listFiles() incomplete", result.reason);
   }
+  return result;
 };
 
-/**
- * Upload session to WebDAV server
- */
 export const uploadSession = async (session, fileId = "") => {
-  log.log(logDir, "uploadSession()", session, fileId);
-
-  try {
-    const sessionData = JSON.stringify(session);
-    // Ensure we have the .json extension
-    const fileName = fileId
-      ? fileId.endsWith(".json")
-        ? fileId
-        : `${fileId}.json`
-      : `${session.id}.json`;
-
-    // Create custom properties XML for metadata
-    const metadataXML = `
-      <propertyupdate xmlns="${DAV_NAMESPACE}" xmlns:tsm="${CUSTOM_NAMESPACE}">
-        <set>
-          <prop>
-            <tsm:lastEditedTime>${session.lastEditedTime}</tsm:lastEditedTime>
-            <tsm:tag>${sliceTextByBytes(session.tag.join(","), 115)}</tsm:tag>
-            <tsm:tabsNumber>${session.tabsNumber}</tsm:tabsNumber>
-            <tsm:windowsNumber>${session.windowsNumber}</tsm:windowsNumber>
-            <tsm:id>${session.id}</tsm:id>
-            <tsm:name>${sliceTextByBytes(session.name, 115)}</tsm:name>
-            <tsm:date>${session.date}</tsm:date>
-          </prop>
-        </set>
-      </propertyupdate>
-    `;
-
-    // Upload the session file
-    await makeWebDAVRequest(`/${fileName}`, "PUT", {}, sessionData);
-
-    // Set custom properties for metadata
-    try {
-      await makeWebDAVRequest(
-        `/${fileName}`,
-        "PROPPATCH",
-        {
-          "Content-Type": "application/xml"
-        },
-        metadataXML
-      );
-    } catch (propError) {
-      log.warn(logDir, "Failed to set custom properties", propError);
-      // Continue even if property setting fails
-    }
-
-    log.log(logDir, "=>uploadSession() completed");
-  } catch (error) {
-    log.error(logDir, "uploadSession()", error);
-    throw new Error("Failed to upload session to WebDAV");
+  log.log(logDir, "uploadSession()", session.id, fileId);
+  const result = await client.uploadSession(session, fileId).catch(error => {
+    log.error(logDir, "uploadSession()", error.reason || error.message);
+    throw error;
+  });
+  if (!result.propertiesSet) {
+    log.warn(logDir, "uploadSession() metadata not persisted; a fallback GET will recover it");
   }
+  return result;
 };
 
-/**
- * Download file from WebDAV server
- */
 export const downloadFile = async fileId => {
   log.log(logDir, "downloadFile()", fileId);
-
-  try {
-    // Ensure we have the .json extension
-    const fileName = fileId.endsWith(".json") ? fileId : `${fileId}.json`;
-    const response = await makeWebDAVRequest(`/${fileName}`, "GET");
-    const sessionData = await response.json();
-
-    log.log(logDir, "=>downloadFile()", sessionData);
-    return sessionData;
-  } catch (error) {
-    log.error(logDir, "downloadFile()", error);
-    throw new Error("Failed to download file from WebDAV");
-  }
+  return client.downloadFile(fileId).catch(error => {
+    log.error(logDir, "downloadFile()", error.reason || error.message);
+    throw error;
+  });
 };
 
-/**
- * Delete file from WebDAV server
- */
 export const deleteFile = async fileId => {
   log.log(logDir, "deleteFile()", fileId);
-
-  try {
-    // Ensure we have the .json extension
-    const fileName = fileId.endsWith(".json") ? fileId : `${fileId}.json`;
-    await makeWebDAVRequest(`/${fileName}`, "DELETE");
-    log.log(logDir, "=>deleteFile() completed");
-  } catch (error) {
-    log.error(logDir, "deleteFile()", error);
-    throw new Error("Failed to delete file from WebDAV");
-  }
+  return client.deleteFile(fileId).catch(error => {
+    log.error(logDir, "deleteFile()", error.reason || error.message);
+    throw error;
+  });
 };
 
-/**
- * Delete all session files from WebDAV server
- */
-export const deleteAllFiles = async () => {
-  log.log(logDir, "deleteAllFiles()");
-
-  try {
-    const files = await listFiles();
-    for (const file of files) {
-      // Use file.id which is the session ID without .json extension
-      await deleteFile(file.id);
-    }
-    log.log(logDir, "=>deleteAllFiles() completed");
-  } catch (error) {
-    log.error(logDir, "deleteAllFiles()", error);
-    throw new Error("Failed to delete all files from WebDAV");
-  }
-};
-
-/**
- * Test WebDAV connection
- */
 export const testWebDAVConnection = async () => {
   log.log(logDir, "testWebDAVConnection()");
-
   try {
-    const response = await makeWebDAVRequest("/", "PROPFIND", {
-      Depth: "0"
-    });
-
-    return response.ok;
+    return await client.testConnection();
   } catch (error) {
-    log.error(logDir, "testWebDAVConnection()", error);
+    log.error(logDir, "testWebDAVConnection()", error.reason || error.message);
     return false;
   }
 };
