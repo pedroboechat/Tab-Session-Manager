@@ -6,14 +6,22 @@
  * blindly, would roll the in-memory snapshot back (for example dropping
  * `webdavPassword` while credentials are written one key at a time).
  *
- * This module serializes writes through one queue and records a revision plus
- * canonical snapshot for every write performed by this context. Change events
- * that match an older self-originated snapshot are ignored, while genuine
- * external changes (a snapshot this context never wrote) are adopted.
+ * This module serializes writes through one queue and stores a small internal
+ * metadata object (`__settingsMeta: { writerId, seq }`) alongside the settings.
+ * Each extension context has a random `writerId`; every write increments a
+ * local, monotonic `seq`. A change event is ignored only when it was written by
+ * this same context with a sequence at or below the last local sequence. Any
+ * other event is adopted, even when its settings are byte-identical to an
+ * earlier snapshot written by this context. This is what makes a genuine
+ * cross-context revert (for example provider `webdav` -> `google_drive`) win
+ * over stale in-memory state.
  *
- * It deliberately has no browser or logging dependency so it can be unit
- * tested directly with an injected `persist` function.
+ * The metadata never becomes part of the settings exposed through `get()` or
+ * `getSnapshot()`, so it cannot reach exports. It is deliberately kept out of
+ * logs as well.
  */
+
+export const SETTINGS_META_KEY = "__settingsMeta";
 
 const isPlainSettingsObject = settings =>
   settings !== null && typeof settings === "object" && !Array.isArray(settings);
@@ -24,60 +32,61 @@ const cloneValue = value => {
   return JSON.parse(JSON.stringify(value));
 };
 
-const canonicalize = value => {
-  if (Array.isArray(value)) return value.map(canonicalize);
-  if (isPlainSettingsObject(value)) {
-    const canonical = {};
-    for (const key of Object.keys(value).sort()) canonical[key] = canonicalize(value[key]);
-    return canonical;
+const createWriterId = () => {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
   }
-  return value;
+  return `settings-writer-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 };
 
-// Key order must not affect identity: a self echo can come back with the same
-// entries ordered differently after a storage round trip.
-const snapshotKey = value => JSON.stringify(canonicalize(value));
+const readMeta = value => {
+  if (!isPlainSettingsObject(value)) return null;
+  const meta = value[SETTINGS_META_KEY];
+  if (
+    isPlainSettingsObject(meta) &&
+    typeof meta.writerId === "string" &&
+    meta.writerId !== "" &&
+    Number.isInteger(meta.seq) &&
+    meta.seq >= 0
+  ) {
+    return meta;
+  }
+  return null;
+};
 
-const DEFAULT_MAX_TRACKED_WRITES = 50;
+const withoutMeta = value => {
+  if (!isPlainSettingsObject(value)) return {};
+  const { [SETTINGS_META_KEY]: ignoredMeta, ...settings } = value;
+  return settings;
+};
 
 /**
  * @param {Object} options
  * @param {(snapshot: Object) => Promise<unknown>} options.persist persists a
- *   settings snapshot. Calls are strictly serialized.
- * @param {number} [options.maxTrackedWrites] how many self-originated snapshots
- *   to remember for stale-echo detection.
+ *   settings snapshot including metadata. Calls are strictly serialized.
+ * @param {string} [options.writerId] stable id for this context. Injectable for
+ *   tests; defaults to a random per-context id.
  */
-export const createSettingsSync = ({
-  persist,
-  maxTrackedWrites = DEFAULT_MAX_TRACKED_WRITES
-} = {}) => {
+export const createSettingsSync = ({ persist, writerId = createWriterId() } = {}) => {
   if (typeof persist !== "function") {
     throw new TypeError("createSettingsSync() requires a persist function");
   }
-  if (!Number.isInteger(maxTrackedWrites) || maxTrackedWrites < 1) {
-    throw new TypeError("maxTrackedWrites must be a positive integer");
+  if (typeof writerId !== "string" || writerId === "") {
+    throw new TypeError("writerId must be a non-empty string");
   }
 
   let current = {};
-  let revision = 0;
+  let localSeq = 0;
   let writeQueue = Promise.resolve();
-  const selfSnapshots = new Map();
-
-  const trackWrite = snapshot => {
-    revision += 1;
-    const key = snapshotKey(snapshot);
-    // Refresh insertion order so eviction drops the genuinely oldest snapshot.
-    selfSnapshots.delete(key);
-    selfSnapshots.set(key, revision);
-    while (selfSnapshots.size > maxTrackedWrites) {
-      selfSnapshots.delete(selfSnapshots.keys().next().value);
-    }
-  };
 
   const enqueueWrite = snapshot => {
-    const copy = cloneValue(snapshot);
-    trackWrite(copy);
-    const task = writeQueue.then(() => persist(cloneValue(copy)));
+    const seq = localSeq + 1;
+    localSeq = seq;
+    const payload = {
+      ...cloneValue(snapshot),
+      [SETTINGS_META_KEY]: { writerId, seq }
+    };
+    const task = writeQueue.then(() => persist(cloneValue(payload)));
     // Keep the queue usable after a failed write; callers still see the error.
     writeQueue = task.catch(() => {});
     return task;
@@ -85,9 +94,14 @@ export const createSettingsSync = ({
 
   /**
    * Replace the in-memory snapshot without writing. Used by initialization.
+   * When the persisted metadata belongs to this writer, continue its sequence.
    */
   const load = settings => {
-    current = isPlainSettingsObject(settings) ? cloneValue(settings) : {};
+    const meta = readMeta(settings);
+    current = cloneValue(withoutMeta(settings));
+    if (meta !== null && meta.writerId === writerId) {
+      localSeq = Math.max(localSeq, meta.seq);
+    }
   };
 
   const getSnapshot = () => cloneValue(current);
@@ -107,7 +121,7 @@ export const createSettingsSync = ({
    * Replace the whole snapshot and enqueue a serialized write.
    */
   const replace = settings => {
-    current = isPlainSettingsObject(settings) ? cloneValue(settings) : {};
+    current = cloneValue(withoutMeta(settings));
     return enqueueWrite(current);
   };
 
@@ -119,26 +133,29 @@ export const createSettingsSync = ({
   /**
    * Reconcile an external `storage.local.onChanged` snapshot.
    *
-   * - identical to the current snapshot: ignored (latest self echo or no-op)
-   * - matches an older snapshot this context wrote: ignored (stale self echo)
-   * - anything else: adopted as a genuine external update
+   * - same writerId with seq <= last local seq: stale self echo, ignored
+   * - same writerId with a newer seq: adopted defensively, sequence advanced
+   * - any other writerId (or missing/invalid metadata): adopted even when the
+   *   settings match an earlier snapshot this context wrote
    *
-   * @returns {{status: "ignored" | "applied", reason: "current" | "stale-self" | "external"}}
+   * @returns {{status: "ignored" | "applied", reason: "self-echo" | "newer-self" | "external"}}
    */
   const applyChange = newValue => {
-    const next = isPlainSettingsObject(newValue) ? newValue : {};
-    const key = snapshotKey(next);
-    if (key === snapshotKey(current)) {
-      return { status: "ignored", reason: "current" };
+    const meta = readMeta(newValue);
+    const next = cloneValue(withoutMeta(newValue));
+
+    if (meta !== null && meta.writerId === writerId) {
+      if (meta.seq <= localSeq) return { status: "ignored", reason: "self-echo" };
+      localSeq = meta.seq;
+      current = next;
+      return { status: "applied", reason: "newer-self" };
     }
-    if (selfSnapshots.has(key)) {
-      return { status: "ignored", reason: "stale-self" };
-    }
-    current = cloneValue(next);
+
+    current = next;
     return { status: "applied", reason: "external" };
   };
 
-  const getRevision = () => revision;
+  const getRevision = () => localSeq;
 
   return {
     load,

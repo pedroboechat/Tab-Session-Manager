@@ -3,7 +3,7 @@ import log from "loglevel";
 import defaultSettings from "./defaultSettings";
 import { migrateSettingsObject } from "../common/settingsMigration.js";
 import { redactSettingValue, sanitizeSettingsForExport } from "../common/settingsPrivacy.js";
-import { createSettingsSync } from "../common/settingsSync.js";
+import { createSettingsSync, SETTINGS_META_KEY } from "../common/settingsSync.js";
 
 const logDir = "settings/settings";
 
@@ -39,6 +39,8 @@ export const initSettings = async () => {
   };
 
   fetchDefaultSettings();
+  // The persisted metadata stays in `migratedSettings` so it is written back
+  // with the next snapshot; `load()` extracts it and hides it from settings.
   settingsSync.load(migratedSettings);
   if (shouldSave) await settingsSync.save();
 };
@@ -65,7 +67,7 @@ export const handleSettingsChange = (changes, area) => {
 };
 
 export const exportSettings = async () => {
-  const settingsIds = getSettingsIds();
+  const settingsIds = getSettingsIds().filter(id => id !== SETTINGS_META_KEY);
 
   let settingsObj = {};
   for (const id of settingsIds) {
