@@ -7,7 +7,8 @@ import {
   normalizeWebDAVUrl,
   isHttp,
   getPermissionOrigin,
-  validateWebDAVUrl
+  validateWebDAVUrl,
+  formatWebDAVUrl
 } from "../common/webdavUrl.js";
 import { encodeBasicAuth } from "../common/webdavAuthHeader.js";
 import {
@@ -16,7 +17,13 @@ import {
   clearWebDAVCredentials
 } from "./webdavCredentials.js";
 
-export { getWebDAVCredentials, setWebDAVCredentials, clearWebDAVCredentials, validateWebDAVUrl };
+export {
+  getWebDAVCredentials,
+  setWebDAVCredentials,
+  clearWebDAVCredentials,
+  validateWebDAVUrl,
+  formatWebDAVUrl
+};
 
 const logDir = "background/webdavAuth";
 const TEST_TIMEOUT_MS = 15000;
@@ -162,20 +169,6 @@ export const getWebDAVStatus = () => {
     username: credentials.username,
     hasPassword: !!credentials.password
   };
-};
-
-/**
- * Format WebDAV server URL for display, preserving a non-default port.
- */
-export const formatWebDAVUrl = url => {
-  if (!url) return "";
-
-  try {
-    const parsedUrl = new URL(url);
-    return `${parsedUrl.protocol}//${parsedUrl.host}${parsedUrl.pathname}`;
-  } catch (error) {
-    return url;
-  }
 };
 
 /**

@@ -79,6 +79,24 @@ export const getPermissionOrigin = url => {
 };
 
 /**
+ * Format a WebDAV server URL for display while preserving a non-default port.
+ * Invalid input is returned unchanged so the user can see what they typed.
+ *
+ * @param {string} url
+ * @returns {string}
+ */
+export const formatWebDAVUrl = url => {
+  if (!url) return "";
+
+  try {
+    const parsed = new URL(url);
+    return `${parsed.protocol}//${parsed.host}${parsed.pathname}`;
+  } catch {
+    return url;
+  }
+};
+
+/**
  * Validate a WebDAV URL. Accepts schemeless HTTP(S) input and explicit
  * `http://`/`https://`; rejects other schemes, embedded credentials, control
  * characters, and malformed input.

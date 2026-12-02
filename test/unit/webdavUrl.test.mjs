@@ -5,6 +5,7 @@ import {
   normalizeWebDAVUrl,
   isHttp,
   getPermissionOrigin,
+  formatWebDAVUrl,
   validateWebDAVUrl
 } from "../../src/common/webdavUrl.js";
 import {
@@ -111,6 +112,23 @@ test("getPermissionOrigin returns an empty string for invalid URLs", () => {
   for (const value of ["", "ftp://example.com", "https://", null]) {
     assert.equal(getPermissionOrigin(value), "");
   }
+});
+
+// ---------------------------------------------------------------------------
+// formatWebDAVUrl
+// ---------------------------------------------------------------------------
+
+test("formatWebDAVUrl preserves a non-default port", () => {
+  assert.equal(formatWebDAVUrl("https://host:8443/dav"), "https://host:8443/dav");
+  assert.equal(
+    formatWebDAVUrl("http://dav.example.com:8080/remote.php/dav/"),
+    "http://dav.example.com:8080/remote.php/dav/"
+  );
+});
+
+test("formatWebDAVUrl returns invalid input unchanged", () => {
+  assert.equal(formatWebDAVUrl(""), "");
+  assert.equal(formatWebDAVUrl("not a url"), "not a url");
 });
 
 // ---------------------------------------------------------------------------
