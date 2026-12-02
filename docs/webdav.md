@@ -99,6 +99,16 @@ When enabled, TSM deletes a local session only when all of these hold:
 - the session was not just queued for a local-to-remote deletion;
 - the provider returned a complete listing.
 
+There is no per-deletion confirmation prompt. Once the toggle is on, a
+qualifying sync pass deletes the local sessions immediately; the toggle itself
+is the confirmation. This applies to manual sync and to auto-sync, including
+when the popup is closed. A per-deletion confirmation would require a
+pending-deletion state shared between the background sync, auto-sync, and popup,
+so it is not implemented. To review remote deletions before applying them, leave
+the toggle off, sync, compare the local and cloud contents, and delete
+intentionally. Export sessions first if you want a local backup before turning
+the toggle on.
+
 When the toggle is on, a complete but empty or shrunken listing is treated as
 authoritative: if you delete the files directly on the server, the next sync
 deletes the matching ledgered local sessions. When the toggle is off, TSM keeps
