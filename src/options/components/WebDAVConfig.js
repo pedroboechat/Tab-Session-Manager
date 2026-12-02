@@ -1,6 +1,8 @@
 import React, { Component } from "react";
 import browser from "webextension-polyfill";
-import { getSettings } from "src/settings/settings";
+import { normalizeWebDAVUrl, isHttp, getPermissionOrigin } from "src/common/webdavUrl.js";
+
+const t = (key, replacements) => browser.i18n.getMessage(key, replacements);
 
 export default class WebDAVConfig extends Component {
   constructor(props) {
@@ -11,205 +13,260 @@ export default class WebDAVConfig extends Component {
       password: "",
       isConnecting: false,
       connectionStatus: null,
+      connectionMessage: "",
       isSignedIn: false,
-      signedInServerUrl: ""
+      signedInServerUrl: "",
+      signedInUsername: ""
     };
-    this.loadCurrentStatus();
+    this.isMounted = false;
   }
 
-  async loadCurrentStatus() {
+  componentDidMount() {
+    this.isMounted = true;
+    this.loadStatus();
+  }
+
+  componentWillUnmount() {
+    this.isMounted = false;
+  }
+
+  setStateIfMounted = updater => {
+    if (this.isMounted) this.setState(updater);
+  };
+
+  notifyStatus(signedIn, serverUrl, username) {
+    if (typeof this.props.onStatusChange !== "function") return;
+    this.props.onStatusChange({
+      signedIn: Boolean(signedIn),
+      serverUrl: serverUrl || null,
+      username: username || null
+    });
+  }
+
+  async loadStatus() {
+    const initial = this.props.status;
+    if (initial) {
+      this.setStateIfMounted({
+        isSignedIn: Boolean(initial.signedIn),
+        signedInServerUrl: initial.serverUrl || "",
+        signedInUsername: initial.username || ""
+      });
+    }
+
     try {
-      // Get current WebDAV status from background script
       const response = await browser.runtime.sendMessage({ message: "getWebDAVStatus" });
-      if (response) {
-        this.setState({
-          isSignedIn: response.isSignedIn,
-          signedInServerUrl: response.serverUrl || ""
-        });
-      }
+      if (!response) return;
+
+      const signedIn = Boolean(response.isSignedIn);
+      const serverUrl = response.serverUrl || "";
+      const username = response.username || "";
+
+      this.setStateIfMounted({
+        isSignedIn: signedIn,
+        signedInServerUrl: serverUrl,
+        signedInUsername: username
+      });
+      this.notifyStatus(signedIn, serverUrl, username);
     } catch (error) {
-      console.error("Failed to load WebDAV status:", error);
+      console.error(error);
     }
   }
 
-  handleInputChange = (event) => {
+  handleInputChange = event => {
     const { name, value } = event.target;
-    this.setState({ [name]: value, connectionStatus: null });
+    this.setStateIfMounted({ [name]: value, connectionStatus: null, connectionMessage: "" });
   };
 
   handleSignIn = async () => {
     const { serverUrl, username, password } = this.state;
-    
+
     if (!serverUrl || !username || !password) {
-      this.setState({ connectionStatus: "error", connectionMessage: "Please fill in all fields" });
+      this.setStateIfMounted({
+        connectionStatus: "error",
+        connectionMessage: t("webdavFillAllFieldsLabel")
+      });
       return;
     }
 
-    this.setState({ isConnecting: true, connectionStatus: null });
+    const normalizedUrl = normalizeWebDAVUrl(serverUrl);
+    const permissionOrigin = getPermissionOrigin(normalizedUrl);
+    if (normalizedUrl === "" || permissionOrigin === "") {
+      this.setStateIfMounted({
+        connectionStatus: "error",
+        connectionMessage: t("webdavInvalidUrlLabel")
+      });
+      return;
+    }
+
+    this.setStateIfMounted({ isConnecting: true, connectionStatus: null, connectionMessage: "" });
 
     try {
-      // Request permissions for the WebDAV server
-      const permissions = { origins: [`${new URL(serverUrl).origin}/*`] };
-      const isGranted = await browser.permissions.request(permissions);
-      
+      // Must be the first await in the click handler so the browser keeps the
+      // user gesture required by `permissions.request`.
+      const isGranted = await browser.permissions.request({
+        origins: [`${permissionOrigin}/*`]
+      });
       if (!isGranted) {
-        this.setState({ 
-          isConnecting: false, 
-          connectionStatus: "error", 
-          connectionMessage: "Permission denied for WebDAV server" 
+        this.setStateIfMounted({
+          isConnecting: false,
+          connectionStatus: "error",
+          connectionMessage: t("webdavPermissionDeniedLabel")
         });
         return;
       }
 
-      // Test connection and sign in
       const response = await browser.runtime.sendMessage({
         message: "signInWebDAV",
-        serverUrl: serverUrl,
-        username: username,
-        password: password
+        serverUrl: normalizedUrl,
+        username,
+        password
       });
 
-      if (response) {
-        this.setState({ 
-          isConnecting: false, 
-          isSignedIn: true,
-          signedInServerUrl: serverUrl,
-          connectionStatus: "success",
-          connectionMessage: "Successfully connected and signed in to WebDAV"
+      if (!response) {
+        this.setStateIfMounted({
+          isConnecting: false,
+          connectionStatus: "error",
+          connectionMessage: t("webdavConnectionFailedLabel")
         });
-        
-        // Notify parent component of successful sign-in
-        if (this.props.onSignIn) {
-          this.props.onSignIn();
-        }
-      } else {
-        this.setState({ 
-          isConnecting: false, 
-          connectionStatus: "error", 
-          connectionMessage: "Connection failed. Please check your credentials and server URL."
-        });
+        return;
       }
+
+      this.setStateIfMounted({
+        isConnecting: false,
+        isSignedIn: true,
+        signedInServerUrl: normalizedUrl,
+        signedInUsername: username,
+        serverUrl: normalizedUrl,
+        password: "",
+        connectionStatus: "success",
+        connectionMessage: t("webdavSignInSuccessLabel")
+      });
+      this.notifyStatus(true, normalizedUrl, username);
     } catch (error) {
-      console.error("WebDAV connection and sign in failed:", error);
-      this.setState({ 
-        isConnecting: false, 
-        connectionStatus: "error", 
-        connectionMessage: "Connection failed: " + error.message
+      console.error(error);
+      this.setStateIfMounted({
+        isConnecting: false,
+        connectionStatus: "error",
+        connectionMessage: t("webdavConnectionFailedLabel")
       });
     }
   };
 
   handleSignOut = async () => {
-    this.setState({ isConnecting: true });
+    this.setStateIfMounted({ isConnecting: true, connectionStatus: null, connectionMessage: "" });
 
     try {
       const response = await browser.runtime.sendMessage({ message: "signOutWebDAV" });
-      
-      if (response) {
-        this.setState({ 
-          isConnecting: false, 
-          isSignedIn: false,
-          signedInServerUrl: "",
-          serverUrl: "",
-          username: "",
-          password: "",
-          connectionStatus: "info",
-          connectionMessage: "Successfully signed out from WebDAV"
+      if (!response) {
+        this.setStateIfMounted({
+          isConnecting: false,
+          connectionStatus: "error",
+          connectionMessage: t("webdavSignOutFailedLabel")
         });
-        
-        // Notify parent component of successful sign-out
-        if (this.props.onSignOut) {
-          this.props.onSignOut();
-        }
-      } else {
-        this.setState({ 
-          isConnecting: false, 
-          connectionStatus: "error", 
-          connectionMessage: "Sign out failed. Please try again."
-        });
+        return;
       }
+
+      this.setStateIfMounted({
+        isConnecting: false,
+        isSignedIn: false,
+        signedInServerUrl: "",
+        signedInUsername: "",
+        serverUrl: "",
+        username: "",
+        password: "",
+        connectionStatus: "info",
+        connectionMessage: t("webdavSignOutSuccessLabel")
+      });
+      this.notifyStatus(false, "", "");
     } catch (error) {
-      console.error("WebDAV sign out failed:", error);
-      this.setState({ 
-        isConnecting: false, 
-        connectionStatus: "error", 
-        connectionMessage: "Sign out failed: " + error.message
+      console.error(error);
+      this.setStateIfMounted({
+        isConnecting: false,
+        connectionStatus: "error",
+        connectionMessage: t("webdavSignOutFailedLabel")
       });
     }
   };
 
-  render() {
-    const { serverUrl, username, password, isConnecting, connectionStatus, connectionMessage, isSignedIn, signedInServerUrl } = this.state;
+  renderStatus() {
+    const { connectionStatus, connectionMessage } = this.state;
+    if (!connectionStatus) return null;
+    return <div className={`connection-status ${connectionStatus}`}>{connectionMessage}</div>;
+  }
 
-    if (isSignedIn) {
-      return (
-        <div className="webdav-config signed-in">
-          <div className="sign-out-section">
-            <p className="signed-in-info">
-              {browser.i18n.getMessage("webdavSignedInLabel", signedInServerUrl)}
-            </p>
-            <input
-              type="button"
-              value={browser.i18n.getMessage("signOutLabel")}
-              onClick={this.handleSignOut}
-              disabled={isConnecting}
-            />
+  renderSignedIn() {
+    const { isConnecting, signedInServerUrl } = this.state;
+    const httpWarning = isHttp(signedInServerUrl).warning;
+
+    return (
+      <div className="webdav-config signed-in">
+        {httpWarning && (
+          <div className="connection-status warning" role="alert">
+            {t("webdavHttpWarningLabel")}
           </div>
-          {connectionStatus && (
-            <div className={`connection-status ${connectionStatus}`}>
-              {connectionMessage}
-            </div>
-          )}
+        )}
+        <div className="sign-out-section">
+          <p className="signed-in-info">{t("webdavSignedInLabel", signedInServerUrl)}</p>
+          <input
+            type="button"
+            value={t("signOutLabel")}
+            onClick={this.handleSignOut}
+            disabled={isConnecting}
+          />
         </div>
-      );
-    }
+        {this.renderStatus()}
+      </div>
+    );
+  }
+
+  renderForm() {
+    const { serverUrl, username, password, isConnecting } = this.state;
+    const httpWarning = isHttp(serverUrl).warning;
 
     return (
       <div className="webdav-config">
+        {httpWarning && (
+          <div className="connection-status warning" role="alert">
+            {t("webdavHttpWarningLabel")}
+          </div>
+        )}
+
         <div className="form-group">
-          <label htmlFor="webdav-server-url">
-            {browser.i18n.getMessage("webdavServerUrlLabel")}
-          </label>
+          <label htmlFor="webdav-server-url">{t("webdavServerUrlLabel")}</label>
           <input
             type="url"
             id="webdav-server-url"
             name="serverUrl"
             value={serverUrl}
             onChange={this.handleInputChange}
-            placeholder={browser.i18n.getMessage("webdavServerUrlPlaceholder")}
+            placeholder={t("webdavServerUrlPlaceholder")}
             disabled={isConnecting}
           />
-          <div className="caption">
-            {browser.i18n.getMessage("webdavServerUrlCaptionLabel")}
-          </div>
+          <div className="caption">{t("webdavServerUrlCaptionLabel")}</div>
         </div>
 
         <div className="form-group">
-          <label htmlFor="webdav-username">
-            {browser.i18n.getMessage("webdavUsernameLabel")}
-          </label>
+          <label htmlFor="webdav-username">{t("webdavUsernameLabel")}</label>
           <input
             type="text"
             id="webdav-username"
             name="username"
             value={username}
             onChange={this.handleInputChange}
-            placeholder={browser.i18n.getMessage("webdavUsernamePlaceholder")}
+            placeholder={t("webdavUsernamePlaceholder")}
             disabled={isConnecting}
           />
         </div>
 
         <div className="form-group">
-          <label htmlFor="webdav-password">
-            {browser.i18n.getMessage("webdavPasswordLabel")}
-          </label>
+          <label htmlFor="webdav-password">{t("webdavPasswordLabel")}</label>
           <input
             type="password"
             id="webdav-password"
             name="password"
             value={password}
             onChange={this.handleInputChange}
-            placeholder={browser.i18n.getMessage("webdavPasswordPlaceholder")}
+            placeholder={t("webdavPasswordPlaceholder")}
             disabled={isConnecting}
           />
         </div>
@@ -217,18 +274,19 @@ export default class WebDAVConfig extends Component {
         <div className="button-group">
           <input
             type="button"
-            value={browser.i18n.getMessage("signInLabel")}
+            value={t("signInLabel")}
             onClick={this.handleSignIn}
             disabled={isConnecting || !serverUrl || !username || !password}
           />
         </div>
 
-        {connectionStatus && (
-          <div className={`connection-status ${connectionStatus}`}>
-            {connectionMessage}
-          </div>
-        )}
+        {this.renderStatus()}
       </div>
     );
+  }
+
+  render() {
+    const { isSignedIn } = this.state;
+    return isSignedIn ? this.renderSignedIn() : this.renderForm();
   }
 }

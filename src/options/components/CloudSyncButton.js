@@ -1,222 +1,215 @@
 import React, { Component } from "react";
 import browser from "webextension-polyfill";
 import { getSettings, setSettings } from "src/settings/settings";
+import {
+  getProviderStatus,
+  nextProviderStatus,
+  updateProviderStatus
+} from "src/common/cloudSyncButtonState.js";
+import { PROVIDER_LIST, PROVIDER_TYPES, getProviderLabel } from "src/common/providerMeta.js";
 import WebDAVConfig from "./WebDAVConfig";
 import "../styles/webdav.scss";
+
+const t = (key, replacements) => browser.i18n.getMessage(key, replacements);
 
 export default class CloudSyncButton extends Component {
   constructor(props) {
     super(props);
     this.state = {
-      provider: "google_drive", // default to Google Drive for backward compatibility
-      isSignedIn: false,
-      userInfo: null,
-      showProviderSelector: false
+      status: getProviderStatus({}),
+      showProviderSelector: false,
+      error: null
     };
+    this.isMounted = false;
   }
 
   componentDidMount() {
-    this.loadCurrentStatus();
+    this.isMounted = true;
+    this.loadStatus();
   }
 
-  async loadCurrentStatus() {
+  componentWillUnmount() {
+    this.isMounted = false;
+  }
+
+  setStateIfMounted = updater => {
+    if (this.isMounted) this.setState(updater);
+  };
+
+  async loadStatus() {
+    const settings = {
+      cloudProvider: getSettings("cloudProvider"),
+      signedInEmail: getSettings("signedInEmail"),
+      webdavSignedIn: getSettings("webdavSignedIn"),
+      webdavServerUrl: getSettings("webdavServerUrl"),
+      webdavUsername: getSettings("webdavUsername")
+    };
+
+    let status = getProviderStatus(settings);
+
     try {
-      // Check current provider and sign-in status
-      const signedInEmail = getSettings("signedInEmail");
-      const webdavSignedIn = getSettings("webdavSignedIn");
-      const cloudProvider = getSettings("cloudProvider") || "google_drive";
-      
-      if (webdavSignedIn && cloudProvider === "webdav") {
-        const serverUrl = getSettings("webdavServerUrl");
-        this.setState({
-          provider: "webdav",
-          isSignedIn: true,
-          userInfo: { serverUrl: serverUrl }
-        });
-      } else if (signedInEmail) {
-        this.setState({
-          provider: "google_drive",
-          isSignedIn: true,
-          userInfo: { email: signedInEmail }
-        });
-      } else {
-        // Default to Google Drive if no provider is set
-        this.setState({
-          provider: "google_drive",
-          isSignedIn: false,
-          userInfo: null
+      const webdavStatus = await browser.runtime.sendMessage({ message: "getWebDAVStatus" });
+      if (webdavStatus) {
+        status = updateProviderStatus(status, PROVIDER_TYPES.WEBDAV, {
+          signedIn: Boolean(webdavStatus.isSignedIn),
+          serverUrl: webdavStatus.serverUrl || null,
+          username: webdavStatus.username || null
         });
       }
     } catch (error) {
-      console.error("Failed to load cloud sync status:", error);
+      console.error(error);
     }
+
+    this.setStateIfMounted({ status });
   }
 
-  handleProviderChange = async (provider) => {
-    // Save the selected provider to settings
-    await setSettings("cloudProvider", provider);
-    
-    this.setState({ 
-      provider: provider,
+  handleProviderChange = async provider => {
+    this.setStateIfMounted(current => ({
+      status: nextProviderStatus(current.status, provider),
       showProviderSelector: false,
-      isSignedIn: false,
-      userInfo: null
-    });
+      error: null
+    }));
+
+    try {
+      await setSettings("cloudProvider", provider);
+    } catch (error) {
+      console.error(error);
+    }
+  };
+
+  handleWebDAVStatusChange = webdavStatus => {
+    this.setStateIfMounted(current => ({
+      status: updateProviderStatus(current.status, PROVIDER_TYPES.WEBDAV, webdavStatus)
+    }));
   };
 
   handleGoogleSignIn = async () => {
+    this.setStateIfMounted({ error: null });
+
     try {
-      const permissions = { origins: ["https://www.googleapis.com/"] };
-      const isGranted = await browser.permissions.request(permissions);
+      const isGranted = await browser.permissions.request({
+        origins: ["https://www.googleapis.com/"]
+      });
       if (!isGranted) return;
 
-      const isSucceeded = await browser.runtime.sendMessage({
-        message: "signInGoogle"
-      });
-      
-      if (isSucceeded) {
-        const signedInEmail = getSettings("signedInEmail");
-        this.setState({
-          isSignedIn: true,
-          userInfo: { email: signedInEmail },
-          provider: "google_drive"
-        });
+      const isSucceeded = await browser.runtime.sendMessage({ message: "signInGoogle" });
+      if (!isSucceeded) {
+        this.setStateIfMounted({ error: t("cloudSignInFailedLabel") });
+        return;
       }
+
+      const email = getSettings("signedInEmail");
+      this.setStateIfMounted(current => ({
+        status: updateProviderStatus(current.status, PROVIDER_TYPES.GOOGLE_DRIVE, {
+          signedIn: true,
+          email: email || null
+        }),
+        error: null
+      }));
     } catch (error) {
-      console.error("Google sign in failed:", error);
+      console.error(error);
+      this.setStateIfMounted({ error: t("cloudSignInFailedLabel") });
     }
   };
 
   handleGoogleSignOut = async () => {
+    this.setStateIfMounted({ error: null });
+
     try {
-      const isSucceeded = await browser.runtime.sendMessage({
-        message: "signOutGoogle"
-      });
-      
-      if (isSucceeded) {
-        this.setState({
-          isSignedIn: false,
-          userInfo: null
-        });
+      const isSucceeded = await browser.runtime.sendMessage({ message: "signOutGoogle" });
+      if (!isSucceeded) {
+        this.setStateIfMounted({ error: t("cloudSignOutFailedLabel") });
+        return;
       }
+
+      this.setStateIfMounted(current => ({
+        status: updateProviderStatus(current.status, PROVIDER_TYPES.GOOGLE_DRIVE, {
+          signedIn: false,
+          email: null
+        }),
+        error: null
+      }));
     } catch (error) {
-      console.error("Google sign out failed:", error);
+      console.error(error);
+      this.setStateIfMounted({ error: t("cloudSignOutFailedLabel") });
     }
   };
 
-  handleWebDAVSignIn = () => {
-    // Update state immediately when WebDAV sign-in succeeds
-    const serverUrl = getSettings("webdavServerUrl");
-    this.setState({
-      provider: "webdav",
-      isSignedIn: true,
-      userInfo: { serverUrl: serverUrl }
-    });
-  };
-
-  handleWebDAVSignOut = () => {
-    // Update state immediately when WebDAV sign-out succeeds
-    this.setState({
-      provider: "webdav",
-      isSignedIn: false,
-      userInfo: null
-    });
-  };
-
   renderProviderSelector() {
-    const { provider, showProviderSelector } = this.state;
-    
+    const { status, showProviderSelector } = this.state;
     if (!showProviderSelector) return null;
 
     return (
       <div className="provider-selector">
-        <div className="provider-option">
-          <input
-            type="radio"
-            id="provider-google"
-            name="cloudProvider"
-            value="google_drive"
-            checked={provider === "google_drive"}
-            onChange={() => this.handleProviderChange("google_drive")}
-          />
-          <label htmlFor="provider-google">
-            <img src="/icons/google_signin.png" alt="Google Drive" className="provider-icon" />
-            Google Drive
-          </label>
-        </div>
-        <div className="provider-option">
-          <input
-            type="radio"
-            id="provider-webdav"
-            name="cloudProvider"
-            value="webdav"
-            checked={provider === "webdav"}
-            onChange={() => this.handleProviderChange("webdav")}
-          />
-          <label htmlFor="provider-webdav">
-            <img src="/icons/icon.png" alt="WebDAV" className="provider-icon" />
-            WebDAV
-          </label>
-        </div>
+        {PROVIDER_LIST.map(provider => (
+          <div className="provider-option" key={provider.type}>
+            <input
+              type="radio"
+              id={`provider-${provider.type}`}
+              name="cloudProvider"
+              value={provider.type}
+              checked={status.activeProvider === provider.type}
+              onChange={() => this.handleProviderChange(provider.type)}
+            />
+            <label htmlFor={`provider-${provider.type}`}>
+              <img src={provider.icon} alt={provider.label} className="provider-icon" />
+              {provider.label}
+            </label>
+          </div>
+        ))}
       </div>
     );
   }
 
-  renderGoogleDrive() {
-    const { isSignedIn, userInfo } = this.state;
-
-    if (isSignedIn) {
+  renderGoogleDrive(googleStatus) {
+    if (googleStatus.signedIn) {
       return (
         <div className="google-drive-section signed-in">
           <p className="signed-in-info">
-            {browser.i18n.getMessage("googleDriveSignedInLabel", userInfo.email)}
+            {t("googleDriveSignedInLabel", googleStatus.email || "")}
           </p>
-          <input
-            type="button"
-            value={browser.i18n.getMessage("signOutLabel")}
-            onClick={this.handleGoogleSignOut}
-          />
+          <input type="button" value={t("signOutLabel")} onClick={this.handleGoogleSignOut} />
         </div>
       );
     }
 
     return (
       <div className="google-drive-section">
-        <a
-          style={{ cursor: "pointer" }}
-          onClick={this.handleGoogleSignIn}
-          title={browser.i18n.getMessage("signInLabel")}
-        >
-          <img src="/icons/google_signin.png" alt={browser.i18n.getMessage("signInLabel")} />
+        <a style={{ cursor: "pointer" }} onClick={this.handleGoogleSignIn} title={t("signInLabel")}>
+          <img src="/icons/google_signin.png" alt={t("signInLabel")} />
         </a>
       </div>
     );
   }
 
   render() {
-    const { provider, isSignedIn } = this.state;
+    const { status, error, showProviderSelector } = this.state;
+    const activeProvider = status.activeProvider;
 
     return (
       <div className="cloud-sync-button">
         <div className="provider-selection">
-          <label>{browser.i18n.getMessage("cloudProviderLabel")}</label>
+          <label>{t("cloudProviderLabel")}</label>
           <button
             className="provider-selector-button"
-            onClick={() => this.setState({ showProviderSelector: !this.state.showProviderSelector })}
+            onClick={() => this.setStateIfMounted({ showProviderSelector: !showProviderSelector })}
           >
-            {provider === "google_drive" ? "Google Drive" : "WebDAV"}
-            <span className="dropdown-arrow">▼</span>
+            {getProviderLabel(activeProvider)}
+            <span className="dropdown-arrow">{"\u25BC"}</span>
           </button>
         </div>
 
         {this.renderProviderSelector()}
 
-        {provider === "google_drive" && this.renderGoogleDrive()}
-        
-        {provider === "webdav" && (
+        {error && <div className="connection-status error">{error}</div>}
+
+        {activeProvider === PROVIDER_TYPES.GOOGLE_DRIVE &&
+          this.renderGoogleDrive(status.providers[PROVIDER_TYPES.GOOGLE_DRIVE])}
+
+        {activeProvider === PROVIDER_TYPES.WEBDAV && (
           <WebDAVConfig
-            onSignIn={this.handleWebDAVSignIn}
-            onSignOut={this.handleWebDAVSignOut}
+            status={status.providers[PROVIDER_TYPES.WEBDAV]}
+            onStatusChange={this.handleWebDAVStatusChange}
           />
         )}
       </div>

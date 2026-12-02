@@ -566,8 +566,20 @@
   "syncBrowserExitSessionsLabel": {
     "message": "Auto save - Browser exited"
   },
+  "syncRemoteDeletionsLabel": {
+    "message": "Delete local sessions removed from the cloud"
+  },
+  "syncRemoteDeletionsCaptionLabel": {
+    "message": "When enabled, sessions deleted on the cloud service are also deleted from this browser. This is off by default to prevent accidental data loss."
+  },
   "cloudProviderLabel": {
     "message": "Cloud Provider"
+  },
+  "cloudProviderCaptionLabel": {
+    "message": "Choose the cloud service used to synchronize your sessions."
+  },
+  "cloudSyncStateLabel": {
+    "message": "Cloud sync state"
   },
   "webdavServerUrlLabel": {
     "message": "Server URL"
@@ -598,6 +610,36 @@
   },
   "googleDriveSignedInLabel": {
     "message": "Signed in to Google Drive: $1"
+  },
+  "cloudSignInFailedLabel": {
+    "message": "Could not sign in. Please try again."
+  },
+  "cloudSignOutFailedLabel": {
+    "message": "Could not sign out. Please try again."
+  },
+  "webdavHttpWarningLabel": {
+    "message": "This WebDAV URL uses plain HTTP. Credentials and session data are sent without encryption and can be intercepted. Use HTTPS unless you trust this network."
+  },
+  "webdavFillAllFieldsLabel": {
+    "message": "Enter the server URL, username, and password."
+  },
+  "webdavInvalidUrlLabel": {
+    "message": "Enter a valid HTTP or HTTPS WebDAV URL."
+  },
+  "webdavPermissionDeniedLabel": {
+    "message": "Permission to access this WebDAV server was denied."
+  },
+  "webdavSignInSuccessLabel": {
+    "message": "Signed in to WebDAV."
+  },
+  "webdavConnectionFailedLabel": {
+    "message": "Could not connect to the WebDAV server. Check the URL, username, and password."
+  },
+  "webdavSignOutSuccessLabel": {
+    "message": "Signed out of WebDAV."
+  },
+  "webdavSignOutFailedLabel": {
+    "message": "Could not sign out of WebDAV. Please try again."
   },
   "popupLabel": {
     "message": "Popup"

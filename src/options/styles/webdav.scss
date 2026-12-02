@@ -98,6 +98,14 @@
       border: 1px solid rgba(33, 150, 243, 0.3);
       color: #1565c0;
     }
+
+    &.warning {
+      background-color: rgba(255, 152, 0, 0.1);
+      border: 1px solid rgba(255, 152, 0, 0.4);
+      color: #b26a00;
+      margin-top: 0;
+      margin-bottom: 15px;
+    }
   }
 
   .sign-out-section {
@@ -190,6 +198,16 @@
     height: 20px;
     margin-right: 8px;
     vertical-align: middle;
+  }
+
+  > .connection-status {
+    margin-top: 15px;
+    padding: 10px;
+    border-radius: 3px;
+    font-size: 14px;
+    background-color: rgba(244, 67, 54, 0.1);
+    border: 1px solid rgba(244, 67, 54, 0.3);
+    color: #c62828;
   }
 
   .google-drive-section {
