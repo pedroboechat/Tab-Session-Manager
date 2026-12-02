@@ -114,7 +114,8 @@
         transition: opacity 200ms 3s;
         opacity: 0;
       }
-      &.signInRequired {
+      &.signInRequired,
+      &.error {
         transition: opacity 200ms;
         opacity: 1;
       }

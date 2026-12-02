@@ -4,6 +4,7 @@ import log from "loglevel";
 import openUrl from "../actions/openUrl";
 import { getSettings } from "src/settings/settings";
 import { resolveActiveProvider, resolveProviderSignIn } from "../../common/providerMeta.js";
+import { getCloudSyncButtonPresentation } from "../../common/cloudSyncButtonPresentation.js";
 import DonationMessage from "./DonationMessage";
 import { sendUndoMessage, sendRedoMessage } from "../actions/controlSessions";
 import UndoIcon from "../icons/undo.svg";
@@ -26,7 +27,8 @@ const SyncStatus = props => {
     upload: `${browser.i18n.getMessage("uploadingLabel")}...`,
     delete: `${browser.i18n.getMessage("deletingLabel")}...`,
     complete: browser.i18n.getMessage("syncCompletedLabel"),
-    signInRequired: browser.i18n.getMessage("signInRequiredLabel")
+    signInRequired: browser.i18n.getMessage("signInRequiredLabel"),
+    error: browser.i18n.getMessage("cloudSyncErrorLabel")
   };
   const shouldShowProgress = status === "download" || status === "upload" || status === "delete";
 
@@ -69,7 +71,11 @@ export default props => {
     webdavSignedIn: getSettings("webdavSignedIn"),
     webdavServerUrl: getSettings("webdavServerUrl")
   });
-  const syncError = syncStatus.status === "signInRequired";
+  const cloudSyncPresentation = getCloudSyncButtonPresentation({
+    status: syncStatus.status,
+    needsSync
+  });
+  const cloudSyncTitle = browser.i18n.getMessage(cloudSyncPresentation.titleKey);
 
   return (
     <div id="header">
@@ -97,11 +103,12 @@ export default props => {
           <button
             className={"cloudSyncButton"}
             onClick={handleSyncClick}
-            title={browser.i18n.getMessage("cloudSyncLabel")}
+            title={cloudSyncTitle}
+            aria-label={cloudSyncTitle}
           >
             <CloudSyncIcon />
-            {(needsSync || syncError) && (
-              <div className={`syncBadge ${syncError ? "syncError" : ""}`}>!</div>
+            {cloudSyncPresentation.showBadge && (
+              <div className={`syncBadge ${cloudSyncPresentation.isError ? "syncError" : ""}`}>!</div>
             )}
           </button>
         )}

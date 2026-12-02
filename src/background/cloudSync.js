@@ -31,7 +31,8 @@ const syncStatus = {
   upload: "upload",
   delete: "delete",
   complete: "complete",
-  signInRequired: "signInRequired"
+  signInRequired: "signInRequired",
+  error: "error"
 };
 
 let currentSyncStatus = {
@@ -136,12 +137,14 @@ export const syncCloud = async () => {
       showSyncErrorBadge();
     } else if (result.status === "listError") {
       log.error(logDir, "syncCloud() list failed", result.reason);
-      updateSyncStatus(syncStatus.none);
+      updateSyncStatus(syncStatus.error);
       showSyncErrorBadge();
     } else if (result.status === "skipped") {
       return;
     } else {
-      updateSyncStatus(syncStatus.none);
+      log.error(logDir, "syncCloud() incomplete sync", result.status, result.reason);
+      updateSyncStatus(syncStatus.error);
+      showSyncErrorBadge();
     }
     return result;
   } catch (error) {
@@ -153,7 +156,7 @@ export const syncCloud = async () => {
       error?.code || error?.reason || error?.message
     );
     updateSyncStatus(
-      classification.status === "signInRequired" ? syncStatus.signInRequired : syncStatus.none
+      classification.status === "signInRequired" ? syncStatus.signInRequired : syncStatus.error
     );
     if (classification.showBadge) showSyncErrorBadge();
     throw error;
