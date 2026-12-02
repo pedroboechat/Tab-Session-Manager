@@ -138,7 +138,7 @@ export async function removeSession(id, isSendResponce = true) {
   log.log(logDir, "removeSession()", id, isSendResponce);
   try {
     await Sessions.delete(id);
-    pushRemovedQueue(id);
+    await pushRemovedQueue(id);
     syncCloudAuto();
     if (isSendResponce) sendMessage("deleteSession", { id: id });
   } catch (e) {

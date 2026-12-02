@@ -12,11 +12,8 @@ import {
   deleteFile
 } from "./cloudProviders";
 import { ensureCloudSyncState, saveCloudSyncState } from "./cloudSyncState";
-import {
-  getProviderState,
-  withProviderState,
-  normalizeIdentityUrl
-} from "../common/cloudSyncStateModel.js";
+import { normalizeIdentityUrl } from "../common/cloudSyncStateModel.js";
+import { createSerializedRemovedQueue } from "../common/removedQueue.js";
 import { PROVIDER_TYPES } from "../common/providerMeta.js";
 import { createCloudSyncEngine } from "../common/cloudSyncEngine.js";
 import { refreshAccessToken } from "./cloudAuth";
@@ -153,27 +150,21 @@ export const syncCloud = async () => {
   }
 };
 
+const removedQueuePusher = createSerializedRemovedQueue({
+  loadState: () => ensureCloudSyncState(),
+  saveState: state => saveCloudSyncState(state),
+  getProvider: () => getActiveProvider()
+});
+
 export const pushRemovedQueue = async id => {
   if (!isCloudSyncEnabled()) return;
 
   log.log(logDir, "pushRemovedQueue()", id);
-  const provider = getActiveProvider();
-  let state;
   try {
-    state = await ensureCloudSyncState();
+    await removedQueuePusher.push(id);
   } catch (error) {
-    log.error(logDir, "pushRemovedQueue() state migration failed", error);
-    return;
-  }
-  const providerState = getProviderState(state, provider);
-  if (providerState.removedQueue.includes(id)) return;
-
-  const nextState = withProviderState(state, provider, {
-    removedQueue: [...providerState.removedQueue, id]
-  });
-  saveCloudSyncState(nextState).catch(error => {
     log.error(logDir, "pushRemovedQueue()", error);
-  });
+  }
 };
 
 export const syncCloudAuto = () => {
