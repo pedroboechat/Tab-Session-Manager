@@ -12,6 +12,8 @@ const REPO_ROOT = path.resolve(HERE, "../..");
 const EXTENSION_DIR = path.join(REPO_ROOT, "test/.qa/chrome");
 const EVIDENCE_DIR = path.join(REPO_ROOT, ".omo/evidence/webdav-sync");
 const REQUEST_LOG = path.join(EVIDENCE_DIR, "task-19-mock-webdav-requests.jsonl");
+const DAV_PATH = "/dav/sessions/";
+const TRANSPORT_ERROR_PATTERN = /mixed content|cors|access-control|insecure/i;
 
 const WEBDAV_USERNAME = "tester";
 const WEBDAV_PASSWORD = "secret";
@@ -92,6 +94,36 @@ test.describe.serial("Chrome WebDAV smoke", () => {
       .map(line => JSON.parse(line));
   };
 
+  // Explicit HTTP transport invariant: the real service worker must complete a
+  // PROPFIND over plain http://127.0.0.1:<port> and the browser must not report
+  // a mixed-content or CORS failure for it. The assertion reads the mock
+  // server's JSONL file, not just in-memory state.
+  const assertHttpTransport = () => {
+    const expectedOrigin = `http://127.0.0.1:${server.port}`;
+    expect(webdavServerUrl.startsWith(`${expectedOrigin}${DAV_PATH}`)).toBe(true);
+
+    const propfinds = requestLogLines().filter(
+      entry =>
+        entry.method === "PROPFIND" &&
+        entry.origin === expectedOrigin &&
+        entry.path === DAV_PATH &&
+        entry.authorized === true
+    );
+    expect(propfinds.length).toBeGreaterThan(0);
+    const successful = propfinds.filter(entry => entry.status === 207 || entry.status === 200);
+    expect(successful.length).toBeGreaterThan(0);
+
+    const transportErrors = consoleErrors.filter(message => TRANSPORT_ERROR_PATTERN.test(message));
+    expect(transportErrors).toEqual([]);
+
+    const status = successful[successful.length - 1].status;
+    console.log(
+      `[http-probe] origin=${expectedOrigin} method=PROPFIND path=${DAV_PATH} status=${status} ` +
+        `logged=${propfinds.length} mixed_content_or_cors_errors=0`
+    );
+    return { expectedOrigin, propfinds, successful, status };
+  };
+
   // The offscreen document also listens for runtime messages and replies to
   // unknown ones after one second. Close it before a request so the options
   // page receives the background's reply instead of the offscreen "". Any
@@ -118,15 +150,25 @@ test.describe.serial("Chrome WebDAV smoke", () => {
 
   const readCloudState = async () => (await readSettings()).cloudSyncState || {};
 
-  const setSetting = (id, value) =>
-    page.evaluate(
-      async ([key, nextValue]) => {
-        const settings = (await chrome.storage.local.get("Settings")).Settings;
-        settings[key] = nextValue;
-        await chrome.storage.local.set({ Settings: settings });
+  // Drive checkbox settings through the options UI so the extension's own
+  // settings writer persists them. Writing `chrome.storage.local` directly
+  // carries the background writer's metadata and is (correctly) ignored as a
+  // stale self-echo by the serialized settings store.
+  const setCheckbox = async (id, checked) => {
+    await page.evaluate(
+      ([elementId, nextChecked]) => {
+        const checkbox = document.getElementById(elementId);
+        if (!checkbox) throw new Error(`missing #${elementId}`);
+        if (checkbox.checked !== nextChecked) checkbox.click();
       },
-      [id, value]
+      [id, checked]
     );
+    await waitFor(
+      async () => Boolean((await readSettings())[id]),
+      value => value === checked,
+      { label: `${id}=${checked}`, timeout: 10000 }
+    );
+  };
 
   const localSessions = () =>
     page.evaluate(async () => {
@@ -270,10 +312,18 @@ test.describe.serial("Chrome WebDAV smoke", () => {
     );
     expect(initialList.length).toBeGreaterThan(0);
     expect(initialList.every(entry => entry.status === 207)).toBe(true);
+
+    // Browser-side HTTP probe: drive a fresh sync through the service worker,
+    // then assert the mock-server JSONL recorded a successful plain-HTTP
+    // PROPFIND and Chrome logged no mixed-content/CORS error.
+    const probe = await syncCloud();
+    expect(probe?.status).toBe("complete");
+    const http = assertHttpTransport();
+    expect([200, 207]).toContain(http.status);
   });
 
   test("schedules auto sync through browser.alarms and clears it", async () => {
-    await setSetting("enabledAutoSync", true);
+    await setCheckbox("enabledAutoSync", true);
 
     const alarm = await waitFor(
       async () => {
@@ -286,7 +336,7 @@ test.describe.serial("Chrome WebDAV smoke", () => {
     expect(alarm.name).toBe("autoSync");
     expect(typeof alarm.scheduledTime).toBe("number");
 
-    await setSetting("enabledAutoSync", false);
+    await setCheckbox("enabledAutoSync", false);
     const cleared = await waitFor(
       async () => {
         await send({ message: "syncCloudAuto" });

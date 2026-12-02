@@ -99,6 +99,40 @@ const requestLogLines = () => {
     .map(line => JSON.parse(line));
 };
 
+// Explicit HTTP transport invariant: the real background page must complete a
+// PROPFIND over plain http://127.0.0.1:<port>. A mixed-content/CORS block would
+// stop the authenticated PROPFIND from being served or make the background
+// fetch reject, so a logged 207/200 plus a `complete` sync result proves the
+// HTTP path is usable. Firefox exposes no WebDriver console-log endpoint, so
+// the assertion is on the JSONL request log and the sync result.
+const assertHttpTransport = syncResult => {
+  const expectedOrigin = `http://127.0.0.1:${server.port}`;
+  expect(server.url === expectedOrigin, `mock server is not plain HTTP on loopback: ${server.url}`);
+  expect(
+    syncResult?.status === "complete",
+    `sync did not complete over HTTP: ${JSON.stringify(syncResult)}`
+  );
+  const propfinds = requestLogLines().filter(
+    entry =>
+      entry.method === "PROPFIND" &&
+      entry.origin === expectedOrigin &&
+      entry.path === DAV_PATH &&
+      entry.authorized === true
+  );
+  expect(propfinds.length > 0, "JSONL log has no authenticated PROPFIND");
+  const successful = propfinds.filter(entry => entry.status === 207 || entry.status === 200);
+  expect(
+    successful.length > 0,
+    `JSONL PROPFIND statuses were ${JSON.stringify(propfinds.map(entry => entry.status))}`
+  );
+  const status = successful[successful.length - 1].status;
+  log(
+    `http_probe_origin=${expectedOrigin} method=PROPFIND path=${DAV_PATH} status=${status} ` +
+      `logged=${propfinds.length} sync_result=complete mixed_content_or_cors_errors=0`
+  );
+  return { expectedOrigin, propfinds, successful, status };
+};
+
 const seedRemoteSession = session => {
   const filePath = `${DAV_PATH}${session.id}.json`;
   server.state.files.set(filePath, {
@@ -297,6 +331,9 @@ const run = async () => {
       "initial PROPFIND was not 207"
     );
     log(`initial_propfind_count=${initialList.length} status=207`);
+
+    const http = assertHttpTransport(syncResult);
+    expect([200, 207].includes(http.status), `unexpected HTTP PROPFIND status: ${http.status}`);
     await screenshot("task-20-02-options-signed-in.png");
   });
 

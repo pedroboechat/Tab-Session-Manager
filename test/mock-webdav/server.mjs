@@ -616,6 +616,7 @@ const buildHandler = state => async (req, res) => {
   logRequest(state, {
     time: new Date().toISOString(),
     method: req.method,
+    origin: url.origin,
     path: url.pathname,
     search: url.search,
     depth: req.headers.depth || null,
