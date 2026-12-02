@@ -12,6 +12,12 @@
 
 [for Microsoft Edge](https://microsoftedge.microsoft.com/addons/detail/jkjjclfiflhpjangefhgfjhgfbhajadk/)
 
+## Cloud Sync
+
+Sync sessions across devices with Google Drive or your own WebDAV server. The
+WebDAV setup, security model, and sync behavior are documented in
+[docs/webdav.md](docs/webdav.md).
+
 ## Backers
 
 Thank you to the awesome **[backers](https://github.com/sienori/Tab-Session-Manager/blob/master/BACKERS.md)** who support Tab Session Manager!

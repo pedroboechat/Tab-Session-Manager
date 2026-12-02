@@ -18,7 +18,7 @@ The TSM is owned and operated by [Sienori](https://github.com/sienori) - a devel
 
 You can use the TSM to save open windows and tabs.
 Session data includes page title, URL, access date, tab order, etc.  
-**Session data is stored only on local storage and never sent to an external server** unless you have enabled the "Cloud sync" function.
+**Session data is stored only on local storage and never sent to an external server** unless you have enabled the "Cloud sync" function. When Cloud sync is enabled with WebDAV, session data is sent to the WebDAV server you choose and configure. TSM does not operate that server.
 
 ### Setting data
 
@@ -41,6 +41,26 @@ TSM uses Google APIs in accordance with Google API policies.
 
 Please refer to the following link for Google's privacy policy.  
 [Google Privacy Policy](https://policies.google.com/privacy)
+
+### When using "Cloud sync" with WebDAV
+
+If you choose WebDAV as the Cloud sync provider, you supply the URL of a WebDAV
+server that you control or trust. TSM does not operate any sync server. When
+WebDAV sync is enabled, session data is sent to and stored on that user-chosen server, and the server's own privacy and retention practices apply.
+
+- TSM stores the WebDAV server URL, username, and password in local extension
+  storage on your device. The password is stored in plain text, not encrypted by
+  TSM. These credentials are not included in session exports.
+- If the WebDAV URL uses plain HTTP, credentials and session data are sent without
+  transport encryption and can be intercepted or modified by anyone on the
+  network (a man-in-the-middle). Use HTTPS. Basic Authentication only Base64
+  encodes credentials; that is not encryption.
+- Syncing a local deletion to the cloud is part of normal sync. Deleting local
+  sessions because they were removed from the cloud is opt-in through the
+  `syncRemoteDeletions` setting, which is off by default.
+
+The WebDAV server is not operated by us, so we cannot control or vouch for how it
+stores or logs your data. Review that provider's policies before enabling sync.
 
 ### When using the "Import URL list" function
 
