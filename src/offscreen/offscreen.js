@@ -1,4 +1,5 @@
 import browser from "webextension-polyfill";
+import { parsePropfindXml } from "../common/webdavXml.js";
 
 let downloadCounter = 0;
 
@@ -34,6 +35,12 @@ const onMessageListener = async (request, sender, sendResponse) => {
       return await createObjectURL(request.sessions);
     case "offscreen_revokeObjectUrl":
       return revokeObjectURL(request.downloadUrl);
+    case "offscreen_parseXML":
+      try {
+        return parsePropfindXml(request.xmlText);
+      } catch (error) {
+        return { error: error?.message ? String(error.message) : String(error) };
+      }
   }
 
   // backgroundやpopup宛のメッセージとの混信を防ぐ

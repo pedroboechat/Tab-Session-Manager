@@ -4,6 +4,7 @@ import log from "loglevel";
 import getSessions from "./getSessions";
 import { getSettings } from "../settings/settings";
 import { init } from "./background";
+import { ensureOffscreenDocument } from "./offscreen.js";
 
 const logDir = "background/export";
 
@@ -130,17 +131,7 @@ const createObjectURL = async sessions => {
     );
   } else {
     // ChromeのServiceWorkerではURL.createObjectURLが利用できないため、offscreen経由で生成する
-    const existingContexts = await browser.runtime.getContexts({
-      contextTypes: ["OFFSCREEN_DOCUMENT"],
-      documentUrls: [browser.runtime.getURL("offscreen/index.html")]
-    });
-    if (existingContexts == 0) {
-      await browser.offscreen.createDocument({
-        url: "offscreen/index.html",
-        reasons: ["BLOBS"],
-        justification: "Use URL.createObjectURL"
-      });
-    }
+    await ensureOffscreenDocument();
 
     return await browser.runtime.sendMessage({
       message: "offscreen_createObjectUrl",
