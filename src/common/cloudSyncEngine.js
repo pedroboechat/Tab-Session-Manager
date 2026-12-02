@@ -171,9 +171,19 @@ export const createCloudSyncEngine = deps => {
     let downloadFailed = false;
     let downloaded = 0;
     for (const file of shouldDownloadFiles) {
+      if (!isContextCurrent(provider, identity)) {
+        return { ok: false, status: "aborted", reason: "context_changed" };
+      }
       try {
         const downloadedSession = await download(provider, file.id);
-        const isUpdate = sessions.some(session => session.id === downloadedSession?.id);
+        // The provider handle (`file.id`) is not the session id; the payload
+        // must agree with the listed name or the ledger would point at the
+        // wrong session. Treat a mismatch as a failed download.
+        if (!downloadedSession || downloadedSession.id !== file.name) {
+          downloadFailed = true;
+          continue;
+        }
+        const isUpdate = sessions.some(session => session.id === downloadedSession.id);
         await importSession(downloadedSession, isUpdate);
         workingState = markSynced(
           workingState,
@@ -192,6 +202,9 @@ export const createCloudSyncEngine = deps => {
 
     let uploaded = 0;
     for (const session of shouldUploadSessions) {
+      if (!isContextCurrent(provider, identity)) {
+        return { ok: false, status: "aborted", reason: "context_changed" };
+      }
       const sameIdFile = files.find(file => file.name === session.id);
       // A failed upload throws so the caller retries and no ledger advances.
       await upload(provider, session, sameIdFile ? sameIdFile.id : "");
@@ -204,7 +217,11 @@ export const createCloudSyncEngine = deps => {
     }
 
     let deletedRemote = 0;
+    const deletedQueueIds = [];
     for (const file of shouldRemoveFiles) {
+      if (!isContextCurrent(provider, identity)) {
+        return { ok: false, status: "aborted", reason: "context_changed" };
+      }
       // The provider client treats DELETE 404 as success. Only after success do
       // we drop the ledger entry and queue entry for this session.
       await deleteRemote(provider, file.id);
@@ -213,15 +230,16 @@ export const createCloudSyncEngine = deps => {
         ...workingState,
         removedQueue: workingState.removedQueue.filter(id => id !== file.name)
       };
+      deletedQueueIds.push(file.name);
       deletedRemote += 1;
     }
 
     const deletedLocalIds = new Set();
     if (!downloadFailed) {
-      if (!isContextCurrent(provider, identity)) {
-        return { ok: false, status: "aborted", reason: "context_changed" };
-      }
       for (const session of shouldDeleteSessions) {
+        if (!isContextCurrent(provider, identity)) {
+          return { ok: false, status: "aborted", reason: "context_changed" };
+        }
         await deleteLocalSession(session.id);
         await notifyDeleted(session.id);
         deletedLocalIds.add(session.id);
@@ -250,7 +268,11 @@ export const createCloudSyncEngine = deps => {
       return { ok: false, status: "aborted", reason: "context_changed" };
     }
 
-    await saveState(nextAllState);
+    await saveState(nextAllState, {
+      provider,
+      baselineQueue: providerState.removedQueue,
+      deletedQueueIds
+    });
 
     return {
       ok: true,

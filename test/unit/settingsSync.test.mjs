@@ -3,6 +3,10 @@ import assert from "node:assert/strict";
 
 import { createSettingsSync, SETTINGS_META_KEY } from "../../src/common/settingsSync.js";
 import { sanitizeSettingsForExport } from "../../src/common/settingsPrivacy.js";
+import {
+  withProviderState,
+  mergeProviderStateWrite
+} from "../../src/common/cloudSyncStateModel.js";
 
 const SECRET = "super-secret-webdav-password";
 const WEBDAV_PASSWORD_ID = "webdavPassword";
@@ -243,4 +247,57 @@ test("invalid-change and missing-metadata snapshots are adopted safely", async (
 
   assert.deepEqual(sync.applyChange(null), { status: "applied", reason: "external" });
   assert.deepEqual(sync.getSnapshot(), {});
+});
+
+test("a removedQueue push during a sync survives the sync state write", async () => {
+  const { makeContext } = createHarness();
+  const { sync } = makeContext("writer-a");
+
+  const googleState = {
+    identity: "user@example.com",
+    lastSuccessfulListAt: 1,
+    syncedFiles: {},
+    removedQueue: [],
+    hasCompletedInitialSync: true
+  };
+  const webdavState = {
+    identity: "https://dav.example.com|alice",
+    lastSuccessfulListAt: 2,
+    syncedFiles: { remote: 5 },
+    removedQueue: [],
+    hasCompletedInitialSync: true
+  };
+  await sync.set("cloudSyncState", {
+    google_drive: googleState,
+    webdav: webdavState
+  });
+
+  // The sync pass snapshots state at start.
+  const start = clone(sync.get("cloudSyncState"));
+
+  // A local deletion queues a remote removal while the pass is still running.
+  await sync.update("cloudSyncState", latest =>
+    withProviderState(latest, "google_drive", {
+      removedQueue: ["deleted-during-sync"]
+    })
+  );
+
+  // The pass commits its stale patch through the merge seam.
+  const patch = {
+    ...start.google_drive,
+    lastSuccessfulListAt: 99,
+    syncedFiles: { synced: 10 }
+  };
+  await sync.update("cloudSyncState", latest =>
+    mergeProviderStateWrite(latest, "google_drive", patch, {
+      baselineQueue: start.google_drive.removedQueue,
+      deletedQueueIds: []
+    })
+  );
+
+  const finalState = sync.get("cloudSyncState");
+  assert.deepEqual(finalState.google_drive.removedQueue, ["deleted-during-sync"]);
+  assert.deepEqual(finalState.google_drive.syncedFiles, { synced: 10 });
+  assert.equal(finalState.google_drive.lastSuccessfulListAt, 99);
+  assert.deepEqual(finalState.webdav, webdavState);
 });

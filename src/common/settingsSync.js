@@ -79,14 +79,20 @@ export const createSettingsSync = ({ persist, writerId = createWriterId() } = {}
   let localSeq = 0;
   let writeQueue = Promise.resolve();
 
-  const enqueueWrite = snapshot => {
+  // Read the live snapshot at execution time so an atomic `update()` applied
+  // earlier in the queue is never overwritten by a stale captured snapshot.
+  const persistCurrent = () => {
     const seq = localSeq + 1;
     localSeq = seq;
     const payload = {
-      ...cloneValue(snapshot),
+      ...cloneValue(current),
       [SETTINGS_META_KEY]: { writerId, seq }
     };
-    const task = writeQueue.then(() => persist(cloneValue(payload)));
+    return persist(cloneValue(payload));
+  };
+
+  const enqueueWrite = () => {
+    const task = writeQueue.then(() => persistCurrent());
     // Keep the queue usable after a failed write; callers still see the error.
     writeQueue = task.catch(() => {});
     return task;
@@ -114,7 +120,7 @@ export const createSettingsSync = ({ persist, writerId = createWriterId() } = {}
    */
   const set = (id, value) => {
     current = { ...current, [id]: cloneValue(value) };
-    return enqueueWrite(current);
+    return enqueueWrite();
   };
 
   /**
@@ -122,7 +128,7 @@ export const createSettingsSync = ({ persist, writerId = createWriterId() } = {}
    */
   const replace = settings => {
     current = cloneValue(withoutMeta(settings));
-    return enqueueWrite(current);
+    return enqueueWrite();
   };
 
   /**
@@ -134,13 +140,28 @@ export const createSettingsSync = ({ persist, writerId = createWriterId() } = {}
     const next = { ...current };
     for (const id of toRemove) delete next[id];
     current = next;
-    return enqueueWrite(current);
+    return enqueueWrite();
   };
 
   /**
    * Enqueue a write of the current snapshot without changing it.
    */
-  const save = () => enqueueWrite(current);
+  const save = () => enqueueWrite();
+
+  /**
+   * Atomically read one value, transform it, and persist the result inside the
+   * write queue. The updater observes the latest value at execution time, so a
+   * read-modify-write can never race a concurrent write.
+   */
+  const update = (id, updater) => {
+    const task = writeQueue.then(async () => {
+      const nextValue = await updater(cloneValue(current[id]));
+      current = { ...current, [id]: cloneValue(nextValue) };
+      return persistCurrent();
+    });
+    writeQueue = task.catch(() => {});
+    return task;
+  };
 
   /**
    * Reconcile an external `storage.local.onChanged` snapshot.
@@ -177,6 +198,7 @@ export const createSettingsSync = ({ persist, writerId = createWriterId() } = {}
     replace,
     remove,
     save,
+    update,
     applyChange,
     getRevision
   };

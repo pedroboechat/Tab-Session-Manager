@@ -71,7 +71,7 @@ const onStartupListener = async () => {
 
 const onMessageListener = async (request, sender, sendResponse) => {
   await init();
-  log.info(logDir, "onMessageListener()", request);
+  log.info(logDir, "onMessageListener()", request.message);
   switch (request.message) {
     case "save": {
       const afterSession = await saveSession(request.session);

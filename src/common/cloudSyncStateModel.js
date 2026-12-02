@@ -103,6 +103,45 @@ export const withProviderState = (allState, provider, patch) => {
 };
 
 /**
+ * Merge a sync pass's provider patch into the freshest persisted state.
+ *
+ * A sync pass computes its patch from the state it loaded at start. A locally
+ * deleted session may be queued for remote deletion while the pass is running;
+ * writing the stale patch wholesale would drop that queue entry and the file
+ * could be re-downloaded. This merge runs under the settings write queue with
+ * the latest state, keeps queue ids added during the pass (minus ids deleted
+ * successfully this pass), preserves other providers, and then applies the
+ * patch to its own provider.
+ *
+ * @param {Object} latestAllState freshest persisted all-provider state
+ * @param {string} provider
+ * @param {ProviderSyncState} patch provider state computed by the sync pass
+ * @param {{baselineQueue?: string[], deletedQueueIds?: string[]}} [meta]
+ * @returns {Object}
+ */
+export const mergeProviderStateWrite = (latestAllState, provider, patch, meta = {}) => {
+  const baselineQueue = Array.isArray(meta.baselineQueue) ? meta.baselineQueue : [];
+  const deletedQueueIds = Array.isArray(meta.deletedQueueIds) ? meta.deletedQueueIds : [];
+  const baseline = new Set(baselineQueue);
+  const deleted = new Set(deletedQueueIds);
+  const latestProvider = getProviderState(latestAllState, provider);
+  const patchProvider = getProviderState({ [provider]: patch }, provider);
+
+  const mergedQueue = [...patchProvider.removedQueue];
+  const merged = new Set(mergedQueue);
+  for (const id of latestProvider.removedQueue) {
+    if (baseline.has(id) || deleted.has(id) || merged.has(id)) continue;
+    mergedQueue.push(id);
+    merged.add(id);
+  }
+
+  return withProviderState(latestAllState, provider, {
+    ...patchProvider,
+    removedQueue: mergedQueue
+  });
+};
+
+/**
  * Reset a provider's ledger/queue/flags only when its identity changes.
  * Same identity (including null === null) retains the current state.
  * @param {Object} allState

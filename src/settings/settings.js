@@ -50,6 +50,17 @@ export const setSettings = async (id, value) => {
   await settingsSync.set(id, value);
 };
 
+/**
+ * Atomically read-modify-write one setting inside the serialized write queue.
+ * @param {string} id
+ * @param {(currentValue: any) => any | Promise<any>} updater
+ * @returns {Promise<any>} the persisted value
+ */
+export const updateSettings = async (id, updater) => {
+  log.info(logDir, "updateSettings()", id);
+  return settingsSync.update(id, updater);
+};
+
 export const getSettings = id => {
   return settingsSync.get(id);
 };

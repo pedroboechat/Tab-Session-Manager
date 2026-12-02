@@ -10,7 +10,8 @@ import {
   migrateLegacyState,
   markSynced,
   unmarkSynced,
-  pruneSynced
+  pruneSynced,
+  mergeProviderStateWrite
 } from "../../src/common/cloudSyncStateModel.js";
 
 const makeState = (overrides = {}) => ({
@@ -416,4 +417,81 @@ test("marking Google synced does not touch WebDAV state", () => {
 
   assert.deepEqual(next.google_drive.syncedFiles, { a: 1, new: 300 });
   assert.deepEqual(next.webdav, allState.webdav);
+});
+
+// ---------------------------------------------------------------------------
+// Concurrent removedQueue merge (sync pass vs. push during sync)
+// ---------------------------------------------------------------------------
+
+test("a queue push during a sync survives while other providers stay intact", () => {
+  const latest = makeAllState({
+    google_drive: makeState({
+      identity: "google@example.com",
+      syncedFiles: { a: 1 },
+      removedQueue: ["queued-during-sync"]
+    })
+  });
+  const patch = {
+    identity: "google@example.com",
+    lastSuccessfulListAt: 99,
+    syncedFiles: { a: 500 },
+    removedQueue: [],
+    hasCompletedInitialSync: true
+  };
+
+  const merged = mergeProviderStateWrite(latest, "google_drive", patch, {
+    baselineQueue: [],
+    deletedQueueIds: []
+  });
+
+  assert.deepEqual(merged.google_drive.removedQueue, ["queued-during-sync"]);
+  assert.deepEqual(merged.google_drive.syncedFiles, { a: 500 });
+  assert.equal(merged.google_drive.lastSuccessfulListAt, 99);
+  assert.deepEqual(merged.webdav, latest.webdav);
+});
+
+test("ids deleted successfully this pass are not re-added from a concurrent push", () => {
+  const latest = makeAllState({
+    google_drive: makeState({
+      identity: "google@example.com",
+      removedQueue: ["deleted-this-pass", "queued-during-sync"]
+    })
+  });
+  const patch = {
+    identity: "google@example.com",
+    lastSuccessfulListAt: 99,
+    syncedFiles: {},
+    removedQueue: [],
+    hasCompletedInitialSync: true
+  };
+
+  const merged = mergeProviderStateWrite(latest, "google_drive", patch, {
+    baselineQueue: ["deleted-this-pass"],
+    deletedQueueIds: ["deleted-this-pass"]
+  });
+
+  assert.deepEqual(merged.google_drive.removedQueue, ["queued-during-sync"]);
+});
+
+test("a stale baseline entry cleaned by the pass is not resurrected", () => {
+  const latest = makeAllState({
+    google_drive: makeState({
+      identity: "google@example.com",
+      removedQueue: ["stale-baseline"]
+    })
+  });
+  const patch = {
+    identity: "google@example.com",
+    lastSuccessfulListAt: 99,
+    syncedFiles: {},
+    removedQueue: [],
+    hasCompletedInitialSync: true
+  };
+
+  const merged = mergeProviderStateWrite(latest, "google_drive", patch, {
+    baselineQueue: ["stale-baseline"],
+    deletedQueueIds: []
+  });
+
+  assert.deepEqual(merged.google_drive.removedQueue, []);
 });

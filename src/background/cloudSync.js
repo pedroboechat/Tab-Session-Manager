@@ -11,11 +11,12 @@ import {
   downloadFile,
   deleteFile
 } from "./cloudProviders";
-import { ensureCloudSyncState, saveCloudSyncState } from "./cloudSyncState";
+import { ensureCloudSyncState, mergeCloudSyncState, updateCloudSyncState } from "./cloudSyncState";
 import { normalizeIdentityUrl } from "../common/cloudSyncStateModel.js";
 import { createSerializedRemovedQueue } from "../common/removedQueue.js";
 import { PROVIDER_TYPES } from "../common/providerMeta.js";
 import { createCloudSyncEngine } from "../common/cloudSyncEngine.js";
+import { classifySyncError } from "../common/syncErrorStatus.js";
 import { refreshAccessToken } from "./cloudAuth";
 import { saveSession, updateSession } from "./save";
 import { showSyncErrorBadge, hideBadge } from "./setBadge";
@@ -90,7 +91,7 @@ const engine = createCloudSyncEngine({
   delete: (provider, fileId) => deleteFile(provider, fileId),
   getSessions: () => getSessions(),
   loadState: () => ensureCloudSyncState(),
-  saveState: state => saveCloudSyncState(state),
+  saveState: (state, meta) => mergeCloudSyncState(state, meta),
   importSession: async (session, isUpdate) => {
     if (isUpdate) await updateSession(session, true, false, true);
     else await saveSession(session, true, true);
@@ -144,15 +145,26 @@ export const syncCloud = async () => {
     }
     return result;
   } catch (error) {
-    log.error(logDir, "syncCloud()", error);
-    updateSyncStatus(syncStatus.none);
+    const classification = classifySyncError(error);
+    log.error(
+      logDir,
+      "syncCloud() failed",
+      classification.status,
+      error?.code || error?.reason || error?.message
+    );
+    updateSyncStatus(
+      classification.status === "signInRequired" ? syncStatus.signInRequired : syncStatus.none
+    );
+    if (classification.showBadge) showSyncErrorBadge();
     throw error;
   }
 };
 
 const removedQueuePusher = createSerializedRemovedQueue({
-  loadState: () => ensureCloudSyncState(),
-  saveState: state => saveCloudSyncState(state),
+  updateState: async updater => {
+    await ensureCloudSyncState();
+    return updateCloudSyncState(updater);
+  },
   getProvider: () => getActiveProvider()
 });
 

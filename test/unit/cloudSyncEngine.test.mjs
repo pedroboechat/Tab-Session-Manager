@@ -72,6 +72,7 @@ const createHarness = (options = {}) => {
     deleteLocal: [],
     notify: [],
     saved: [],
+    savedMeta: [],
     reschedule: 0
   };
 
@@ -85,6 +86,7 @@ const createHarness = (options = {}) => {
     },
     upload: async (p, session, fileId) => {
       calls.upload.push({ provider: p, session, fileId });
+      if (options.onUpload) options.onUpload(context, calls);
       if (options.uploadFails && options.uploadFails.has(session.id)) {
         throw new Error("upload failed");
       }
@@ -95,10 +97,14 @@ const createHarness = (options = {}) => {
         throw new Error("download failed");
       }
       const downloaded = options.downloadReturns && options.downloadReturns[fileId];
-      return downloaded || makeSession(fileId, 200);
+      const matchedFile = files.find(file => file.id === fileId);
+      const result = downloaded || makeSession(matchedFile ? matchedFile.name : fileId, 200);
+      if (options.onDownload) options.onDownload(context, calls);
+      return result;
     },
     delete: async (p, fileId) => {
       calls.delete.push({ provider: p, fileId });
+      if (options.onDelete) options.onDelete(context, calls);
       if (options.deleteFails && options.deleteFails.has(fileId)) {
         throw new Error("delete failed");
       }
@@ -108,8 +114,9 @@ const createHarness = (options = {}) => {
       return sessions;
     },
     loadState: async () => storedState,
-    saveState: async state => {
+    saveState: async (state, meta) => {
       calls.saved.push(state);
+      calls.savedMeta.push(meta);
       storedState = state;
     },
     importSession: async (session, isUpdate) => {
@@ -521,4 +528,104 @@ test("a second run while locked is skipped and does not reschedule", async () =>
   assert.equal(firstResult.status, "complete");
   assert.equal(h.calls.list.length, 1);
   assert.equal(h.calls.reschedule, 1);
+});
+
+// ---------------------------------------------------------------------------
+// Final-review blockers
+// ---------------------------------------------------------------------------
+
+test("a downloaded payload whose id does not match the listed name is skipped", async () => {
+  const h = createHarness({
+    allState: makeAllState(GOOGLE, { syncedFiles: { s1: 100 } }),
+    sessions: [makeSession("s1", 100)],
+    files: [makeFile("s1", 700)],
+    downloadReturns: { "handle-s1": makeSession("different-id", 777) }
+  });
+
+  const result = await h.run();
+
+  assert.equal(result.status, "complete");
+  assert.equal(result.downloadFailed, true);
+  assert.equal(result.downloaded, 0);
+  assert.deepEqual(h.calls.import, []);
+  // The ledger must not be advanced to the mismatched payload.
+  assert.equal(h.getStored()[GOOGLE].syncedFiles.s1, 100);
+});
+
+test("a same-provider identity change aborts before the next download", async () => {
+  let downloads = 0;
+  const h = createHarness({
+    sessions: [],
+    files: [makeFile("a", 1), makeFile("b", 1)],
+    onDownload: context => {
+      downloads += 1;
+      if (downloads === 1) context.identity = "other@example.com";
+    }
+  });
+
+  const result = await h.run();
+
+  assert.equal(result.status, "aborted");
+  assert.equal(result.reason, "context_changed");
+  assert.equal(h.calls.download.length, 1);
+  assert.equal(h.calls.saved.length, 0);
+});
+
+test("a same-provider identity change aborts before the next upload", async () => {
+  let uploads = 0;
+  const h = createHarness({
+    sessions: [makeSession("a", 500), makeSession("b", 500)],
+    files: [],
+    onUpload: context => {
+      uploads += 1;
+      if (uploads === 1) context.identity = "other@example.com";
+    }
+  });
+
+  const result = await h.run();
+
+  assert.equal(result.status, "aborted");
+  assert.equal(h.calls.upload.length, 1);
+  assert.equal(h.calls.saved.length, 0);
+});
+
+test("a same-provider identity change aborts before the next remote delete", async () => {
+  let deletes = 0;
+  const h = createHarness({
+    allState: makeAllState(GOOGLE, {
+      syncedFiles: { a: 100, b: 100 },
+      removedQueue: ["a", "b"]
+    }),
+    sessions: [],
+    files: [makeFile("a", 100), makeFile("b", 100)],
+    onDelete: context => {
+      deletes += 1;
+      if (deletes === 1) context.identity = "other@example.com";
+    }
+  });
+
+  const result = await h.run();
+
+  assert.equal(result.status, "aborted");
+  assert.equal(h.calls.delete.length, 1);
+  assert.equal(h.calls.saved.length, 0);
+});
+
+test("saveState receives the baseline queue and successfully deleted ids", async () => {
+  const h = createHarness({
+    allState: makeAllState(GOOGLE, {
+      syncedFiles: { s1: 100 },
+      removedQueue: ["s1"]
+    }),
+    sessions: [],
+    files: [makeFile("s1", 100)]
+  });
+
+  await h.run();
+
+  assert.deepEqual(h.calls.savedMeta[0], {
+    provider: GOOGLE,
+    baselineQueue: ["s1"],
+    deletedQueueIds: ["s1"]
+  });
 });
