@@ -5,6 +5,12 @@ page explains setup, the security model, sync behavior, and how to troubleshoot
 problems. TSM does not run a sync server. You choose the server, you control the
 account, and session data goes only to the server you configure.
 
+> **Back up first.** Export or otherwise back up your sessions before enabling
+> cloud sync on this device, and before enabling it on any new device. Sync is
+> last-write-wins, so one side's changes can overwrite the other. Remote
+> deletion (`syncRemoteDeletions`) is opt-in, and when enabled it is destructive
+> and applies without a per-deletion confirmation.
+
 ## Setup
 
 You need a WebDAV endpoint that supports `PROPFIND`, `PUT`, `GET`, `DELETE`, and

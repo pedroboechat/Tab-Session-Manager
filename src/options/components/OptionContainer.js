@@ -165,11 +165,16 @@ export default props => {
   }
 
   const shouldShow = props.shouldShow == undefined || props.shouldShow;
+  const isFullWidth = type == "extra" && props.fullWidth;
 
   return (
     shouldShow && (
       <li className={`optionContainer ${props.updated ? "updated" : ""} ${props.new ? "new" : ""}`}>
-        <div className={`optionElement ${type == "textarea" ? "showColumn" : ""}`}>
+        <div
+          className={`optionElement ${type == "textarea" ? "showColumn" : ""} ${
+            isFullWidth ? "fullWidth" : ""
+          }`}
+        >
           <div className="optionText">
             <label className="noHover" htmlFor={formId ? formId : null}>
               <p>{title ? (props.useRawTitle ? title : browser.i18n.getMessage(title)) : ""}</p>

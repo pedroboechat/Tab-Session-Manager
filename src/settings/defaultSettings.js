@@ -294,6 +294,7 @@ export default [
         title: "enabledCloudSyncLabel",
         captions: ["enabledCloudSyncCaptionLabel"],
         type: "extra",
+        fullWidth: true,
         extraForm: CloudSyncButton,
         childElements: [
           {

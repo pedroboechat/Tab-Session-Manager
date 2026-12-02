@@ -1,6 +1,10 @@
 /* WebDAV Configuration Styles */
 
 .webdav-config {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   margin: 10px 0;
   padding: 15px;
   border: 1px solid var(--line);
@@ -27,6 +31,9 @@
   input[type="text"],
   input[type="password"] {
     width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
     padding: 8px;
     border: 1px solid var(--line);
     border-radius: 3px;
@@ -45,16 +52,27 @@
     margin-top: 5px;
     font-size: 12px;
     color: var(--sub-text);
-    line-height: 1.4;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  label {
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
 
   .button-group {
     display: flex;
+    flex-wrap: wrap;
     gap: 10px;
+    min-width: 0;
     margin-top: 20px;
   }
 
   input[type="button"] {
+    max-width: 100%;
+    box-sizing: border-box;
     padding: 8px 16px;
     border: 1px solid var(--line);
     border-radius: 3px;
@@ -110,35 +128,69 @@
 
   .sign-out-section {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
+    gap: 10px;
+    min-width: 0;
   }
 
   .signed-in-info {
+    flex: 1 1 auto;
+    min-width: 0;
     margin: 0;
     font-weight: bold;
     color: #2e7d32;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
 }
 
 /* Cloud Sync Button Styles */
 
 .cloud-sync-button {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   margin: 10px 0;
+
+  .cloud-sync-warning {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    margin: 0 0 15px;
+    padding: 10px 12px;
+    border: 1px solid rgba(255, 152, 0, 0.5);
+    border-left-width: 4px;
+    border-radius: 4px;
+    background-color: rgba(255, 152, 0, 0.12);
+    color: var(--main-text);
+    font-size: 13px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
 
   .provider-selection {
     margin-bottom: 15px;
+    min-width: 0;
 
     label {
       display: block;
       margin-bottom: 5px;
       font-weight: bold;
       color: var(--main-text);
+      overflow-wrap: anywhere;
+      word-break: break-word;
     }
   }
 
   .provider-selector-button {
     width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
     padding: 8px 12px;
     border: 1px solid var(--line);
     border-radius: 3px;
@@ -150,6 +202,7 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 8px;
 
     &:hover {
       background-color: var(--button);
@@ -162,6 +215,8 @@
   }
 
   .provider-selector {
+    min-width: 0;
+    box-sizing: border-box;
     margin-top: 10px;
     padding: 10px;
     border: 1px solid var(--line);
@@ -179,6 +234,9 @@
     label {
       display: flex;
       align-items: center;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      word-break: break-word;
       cursor: pointer;
       padding: 5px;
       border-radius: 3px;
@@ -215,21 +273,29 @@
 
     &.signed-in {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
+      gap: 10px;
       padding: 10px;
       background-color: rgba(76, 175, 80, 0.1);
       border: 1px solid #4caf50;
       border-radius: 3px;
 
       .signed-in-info {
+        flex: 1 1 auto;
+        min-width: 0;
         margin: 0;
         font-weight: bold;
         color: #2e7d32;
+        overflow-wrap: anywhere;
+        word-break: break-word;
       }
     }
 
     input[type="button"] {
+      max-width: 100%;
+      box-sizing: border-box;
       padding: 6px 12px;
       border: 1px solid var(--line);
       border-radius: 3px;

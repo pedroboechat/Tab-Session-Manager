@@ -284,7 +284,35 @@ test.describe.serial("Chrome WebDAV smoke", () => {
     await selectProvider("webdav");
     await page.waitForSelector(".webdav-config");
 
+    // The backup warning is shown for every provider, and the full-width
+    // WebDAV form must stay inside the fixed options pane with no horizontal
+    // overflow, even when a long server URL is entered.
+    const backupWarning = page.locator(".cloud-sync-warning");
+    await expect(backupWarning).toBeVisible();
+    await expect(backupWarning).toContainText("Back up your sessions");
+
     await page.fill("#webdav-server-url", webdavServerUrl);
+
+    const layout = await page.evaluate(() => {
+      const form = document.querySelector(".webdav-config");
+      const pane = document.querySelector(".contentsArea");
+      const input = document.querySelector("#webdav-server-url");
+      const formRect = form.getBoundingClientRect();
+      const inputRect = input.getBoundingClientRect();
+      return {
+        viewportOverflow:
+          document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        paneOverflow: pane ? pane.scrollWidth - pane.clientWidth : 0,
+        formOverflow: form.scrollWidth - form.clientWidth,
+        inputInsideForm:
+          inputRect.left >= formRect.left - 1 && inputRect.right <= formRect.right + 1
+      };
+    });
+    expect(layout.viewportOverflow).toBeLessThanOrEqual(0);
+    expect(layout.paneOverflow).toBeLessThanOrEqual(0);
+    expect(layout.formOverflow).toBeLessThanOrEqual(0);
+    expect(layout.inputInsideForm).toBe(true);
+
     const warning = page.locator(".webdav-config .connection-status.warning").first();
     await expect(warning).toBeVisible();
     await expect(warning).toContainText("plain HTTP");

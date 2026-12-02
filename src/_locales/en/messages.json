@@ -527,6 +527,9 @@
   "enabledCloudSyncCaptionLabel": {
     "message": "Save sessions to Google Drive™ and sync with other computers."
   },
+  "cloudSyncBackupWarningLabel": {
+    "message": "Back up your sessions before enabling cloud sync on this device and before enabling it on any new device. Sync can overwrite or delete sessions."
+  },
   "syncingLabel": {
     "message": "Syncing"
   },

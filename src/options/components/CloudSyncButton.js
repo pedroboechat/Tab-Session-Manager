@@ -188,6 +188,10 @@ export default class CloudSyncButton extends Component {
 
     return (
       <div className="cloud-sync-button">
+        <div className="cloud-sync-warning" role="note">
+          {t("cloudSyncBackupWarningLabel")}
+        </div>
+
         <div className="provider-selection">
           <label>{t("cloudProviderLabel")}</label>
           <button
