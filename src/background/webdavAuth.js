@@ -1,61 +1,67 @@
 import browser from "webextension-polyfill";
 import log from "loglevel";
 import { getSettings, setSettings } from "../settings/settings";
+import { loadCloudSyncState, saveCloudSyncState } from "./cloudSyncState.js";
+import { ensureProviderIdentity, normalizeIdentityUrl } from "../common/cloudSyncStateModel.js";
+import {
+  normalizeWebDAVUrl,
+  isHttp,
+  getPermissionOrigin,
+  validateWebDAVUrl
+} from "../common/webdavUrl.js";
+import { encodeBasicAuth } from "../common/webdavAuthHeader.js";
+import {
+  getWebDAVCredentials,
+  setWebDAVCredentials,
+  clearWebDAVCredentials
+} from "./webdavCredentials.js";
+
+export { getWebDAVCredentials, setWebDAVCredentials, clearWebDAVCredentials, validateWebDAVUrl };
 
 const logDir = "background/webdavAuth";
+const TEST_TIMEOUT_MS = 15000;
 
 /**
- * WebDAV credentials structure
+ * Test a specific credential set without reading or mutating stored settings.
+ * The caller passes the credentials in, so a failed test can never overwrite
+ * the currently signed-in account.
  */
-export const getWebDAVCredentials = () => {
-  return {
-    serverUrl: getSettings("webdavServerUrl") || "",
-    username: getSettings("webdavUsername") || "",
-    password: getSettings("webdavPassword") || ""
-  };
+const testConnection = async (serverUrl, username, password) => {
+  const authHeader = encodeBasicAuth(username, password);
+  const controller = typeof AbortController === "function" ? new AbortController() : null;
+  const timeout =
+    controller && typeof setTimeout === "function"
+      ? setTimeout(() => controller.abort(), TEST_TIMEOUT_MS)
+      : null;
+
+  try {
+    const response = await fetch(serverUrl, {
+      method: "PROPFIND",
+      headers: {
+        Authorization: authHeader,
+        Depth: "0"
+      },
+      signal: controller ? controller.signal : undefined
+    });
+    return response.ok;
+  } finally {
+    if (timeout !== null) clearTimeout(timeout);
+  }
 };
 
 /**
- * Set WebDAV credentials
- */
-export const setWebDAVCredentials = (serverUrl, username, password) => {
-  setSettings("webdavServerUrl", serverUrl);
-  setSettings("webdavUsername", username);
-  setSettings("webdavPassword", password);
-};
-
-/**
- * Clear WebDAV credentials
- */
-export const clearWebDAVCredentials = () => {
-  setSettings("webdavServerUrl", "");
-  setSettings("webdavUsername", "");
-  setSettings("webdavPassword", "");
-};
-
-/**
- * Test WebDAV connection with provided credentials
+ * Test WebDAV connection with explicitly provided credentials.
+ * Never reads from or writes to stored credentials.
  */
 export const testWebDAVCredentials = async (serverUrl, username, password) => {
   log.log(logDir, "testWebDAVCredentials()");
-  
+
+  const normalizedUrl = normalizeWebDAVUrl(serverUrl);
+  if (!validateWebDAVUrl(serverUrl) || normalizedUrl === "") return false;
+  if (!username || !password) return false;
+
   try {
-    // Temporarily set credentials for testing
-    const originalCredentials = getWebDAVCredentials();
-    setWebDAVCredentials(serverUrl, username, password);
-    
-    // Import the test function from webdavAPIs
-    const { testWebDAVConnection } = await import("./webdavAPIs.js");
-    const isValid = await testWebDAVConnection();
-    
-    // Restore original credentials
-    setWebDAVCredentials(
-      originalCredentials.serverUrl,
-      originalCredentials.username,
-      originalCredentials.password
-    );
-    
-    return isValid;
+    return await testConnection(normalizedUrl, username, password);
   } catch (error) {
     log.error(logDir, "testWebDAVCredentials()", error);
     return false;
@@ -63,42 +69,37 @@ export const testWebDAVCredentials = async (serverUrl, username, password) => {
 };
 
 /**
- * Sign in to WebDAV (store credentials and test connection)
+ * Sign in to WebDAV: normalize/validate the URL, test the supplied credentials,
+ * then persist them and reset only the WebDAV provider state when the
+ * server/username identity changes.
  */
 export const signInWebDAV = async (serverUrl, username, password) => {
   log.log(logDir, "signInWebDAV()");
-  
+
   try {
-    // Validate input
     if (!serverUrl || !username || !password) {
       throw new Error("All WebDAV credentials are required");
     }
-    
-    // Validate URL format
-    let validatedUrl = serverUrl;
-    if (!validatedUrl.startsWith("http://") && !validatedUrl.startsWith("https://")) {
-      validatedUrl = "https://" + validatedUrl;
+    if (!validateWebDAVUrl(serverUrl)) {
+      throw new Error("Invalid WebDAV server URL");
     }
-    
-    // Ensure URL ends with a slash for WebDAV root
-    if (!validatedUrl.endsWith("/")) {
-      validatedUrl += "/";
-    }
-    
-    // Test connection with provided credentials
-    const isValid = await testWebDAVCredentials(validatedUrl, username, password);
+
+    const normalizedUrl = normalizeWebDAVUrl(serverUrl);
+    const isValid = await testWebDAVCredentials(normalizedUrl, username, password);
     if (!isValid) {
       throw new Error("Unable to connect to WebDAV server with provided credentials");
     }
-    
-    // Store credentials if connection test passes
-    setWebDAVCredentials(validatedUrl, username, password);
-    setSettings("webdavSignedIn", true);
-    setSettings("cloudProvider", "webdav");
-    setSettings("lastSyncTime", 0);
-    setSettings("removedQueue", []);
-    
-    // Trigger initial sync after sign-in
+
+    // Store only after a successful test.
+    await setWebDAVCredentials(normalizedUrl, username, password);
+    await setSettings("webdavSignedIn", true);
+    await setSettings("cloudProvider", "webdav");
+
+    const identity = `${normalizeIdentityUrl(normalizedUrl)}|${username}`;
+    const currentState = loadCloudSyncState();
+    await saveCloudSyncState(ensureProviderIdentity(currentState, "webdav", identity));
+
+    // Trigger an initial sync after sign-in.
     try {
       const { syncCloud } = await import("./cloudSync.js");
       syncCloud().catch(error => {
@@ -107,7 +108,7 @@ export const signInWebDAV = async (serverUrl, username, password) => {
     } catch (error) {
       log.error(logDir, "Failed to import syncCloud", error);
     }
-    
+
     log.log(logDir, "=>signInWebDAV() success");
     return true;
   } catch (error) {
@@ -117,18 +118,17 @@ export const signInWebDAV = async (serverUrl, username, password) => {
 };
 
 /**
- * Sign out from WebDAV (clear credentials)
+ * Sign out of WebDAV by clearing credentials only. The WebDAV provider's
+ * ledger, queue, and identity are retained so signing back into the same
+ * server does not discard sync state, and the selected provider is untouched.
  */
 export const signOutWebDAV = async () => {
   log.log(logDir, "signOutWebDAV()");
-  
+
   try {
-    clearWebDAVCredentials();
-    setSettings("webdavSignedIn", false);
-    setSettings("cloudProvider", "google_drive");
-    setSettings("lastSyncTime", 0);
-    setSettings("removedQueue", []);
-    
+    await clearWebDAVCredentials();
+    await setSettings("webdavSignedIn", false);
+
     log.log(logDir, "=>signOutWebDAV() success");
     return true;
   } catch (error) {
@@ -138,25 +138,26 @@ export const signOutWebDAV = async () => {
 };
 
 /**
- * Check if user is signed in to WebDAV
+ * Check if user is signed in to WebDAV.
  */
 export const isSignedInWebDAV = () => {
   const credentials = getWebDAVCredentials();
-  return getSettings("webdavSignedIn") && 
-         credentials.serverUrl && 
-         credentials.username && 
-         credentials.password;
+  return Boolean(
+    getSettings("webdavSignedIn") &&
+    credentials.serverUrl &&
+    credentials.username &&
+    credentials.password
+  );
 };
 
 /**
- * Get WebDAV connection status
+ * Get WebDAV connection status. Never includes the password.
  */
 export const getWebDAVStatus = () => {
-  const isSignedIn = isSignedInWebDAV();
   const credentials = getWebDAVCredentials();
-  
+
   return {
-    isSignedIn,
+    isSignedIn: isSignedInWebDAV(),
     serverUrl: credentials.serverUrl,
     username: credentials.username,
     hasPassword: !!credentials.password
@@ -164,73 +165,50 @@ export const getWebDAVStatus = () => {
 };
 
 /**
- * Validate WebDAV server URL
+ * Format WebDAV server URL for display, preserving a non-default port.
  */
-export const validateWebDAVUrl = (url) => {
-  if (!url) return false;
-  
-  try {
-    // Add protocol if missing
-    let fullUrl = url;
-    if (!fullUrl.startsWith("http://") && !fullUrl.startsWith("https://")) {
-      fullUrl = "https://" + fullUrl;
-    }
-    
-    // Parse URL to validate format
-    const parsedUrl = new URL(fullUrl);
-    
-    // Check if it's a valid HTTP/HTTPS URL
-    return parsedUrl.protocol === "http:" || parsedUrl.protocol === "https:";
-  } catch (error) {
-    return false;
-  }
-};
-
-/**
- * Format WebDAV server URL for display
- */
-export const formatWebDAVUrl = (url) => {
+export const formatWebDAVUrl = url => {
   if (!url) return "";
-  
+
   try {
     const parsedUrl = new URL(url);
-    return `${parsedUrl.protocol}//${parsedUrl.hostname}${parsedUrl.pathname}`;
+    return `${parsedUrl.protocol}//${parsedUrl.host}${parsedUrl.pathname}`;
   } catch (error) {
     return url;
   }
 };
 
 /**
- * Handle WebDAV authentication errors
+ * Handle WebDAV authentication errors. A 401 signs the provider out locally.
  */
-export const handleWebDAVAuthError = (error) => {
+export const handleWebDAVAuthError = error => {
   log.error(logDir, "WebDAV authentication error", error);
-  
-  // Clear credentials on authentication failure
-  if (error.message.includes("401") || error.message.includes("Unauthorized")) {
+
+  const message = String((error && error.message) || error || "");
+  if (message.includes("401") || message.includes("Unauthorized")) {
     clearWebDAVCredentials();
     setSettings("webdavSignedIn", false);
   }
 };
 
 /**
- * Request WebDAV permissions
+ * Request host permissions for a WebDAV server. Match patterns must omit the
+ * port because Firefox rejects port-qualified patterns.
  */
-export const requestWebDAVPermissions = async (serverUrl) => {
+export const requestWebDAVPermissions = async serverUrl => {
   try {
-    // Extract origin from server URL
-    const url = new URL(serverUrl);
-    const origin = url.origin;
-    
-    // Request permissions for the WebDAV server
-    const permissions = {
+    const origin = getPermissionOrigin(serverUrl);
+    if (origin === "") return false;
+
+    const isGranted = await browser.permissions.request({
       origins: [`${origin}/*`]
-    };
-    
-    const isGranted = await browser.permissions.request(permissions);
+    });
     return isGranted;
   } catch (error) {
     log.error(logDir, "requestWebDAVPermissions()", error);
     return false;
   }
 };
+
+// Keep the HTTP-warning helper reachable from the background auth surface.
+export { isHttp };
