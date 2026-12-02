@@ -186,17 +186,66 @@ test("does not delete before the initial sync completes", () => {
   assert.deepEqual(getShouldDeleteSessions([makeFile("s2", 1)], sessions, state, ALL_ENABLED), []);
 });
 
-test("does not delete on an empty cloud list", () => {
+test("does not delete on an empty cloud list with remote deletions disabled", () => {
   const sessions = [makeSession("s1", 100)];
   const state = makeState({ syncedFiles: { s1: 100 } });
-  assert.deepEqual(getShouldDeleteSessions([], sessions, state, ALL_ENABLED), []);
+  assert.deepEqual(
+    getShouldDeleteSessions([], sessions, state, { ...ALL_ENABLED, syncRemoteDeletions: false }),
+    []
+  );
 });
 
-test("does not delete when the cloud list only has malformed entries", () => {
+test("deletes on an empty cloud list when remote deletions are enabled", () => {
+  const sessions = [makeSession("s1", 100)];
+  const state = makeState({ syncedFiles: { s1: 100 } });
+  assert.deepEqual(getShouldDeleteSessions([], sessions, state, ALL_ENABLED), sessions);
+});
+
+test("deletes missing ledgered sessions from a majority-shrunken list when enabled", () => {
+  const sessions = [
+    makeSession("s1", 1),
+    makeSession("s2", 1),
+    makeSession("s3", 1),
+    makeSession("s4", 1)
+  ];
+  const state = makeState({ syncedFiles: { s1: 1, s2: 1, s3: 1, s4: 1 } });
+  const files = [makeFile("s1", 1)];
+  assert.deepEqual(getShouldDeleteSessions(files, sessions, state, ALL_ENABLED), [
+    sessions[1],
+    sessions[2],
+    sessions[3]
+  ]);
+});
+
+test("suppresses majority-shrunken deletion when remote deletions are disabled", () => {
+  const sessions = [
+    makeSession("s1", 1),
+    makeSession("s2", 1),
+    makeSession("s3", 1),
+    makeSession("s4", 1)
+  ];
+  const state = makeState({ syncedFiles: { s1: 1, s2: 1, s3: 1, s4: 1 } });
+  const files = [makeFile("s1", 1)];
+  assert.deepEqual(
+    getShouldDeleteSessions(files, sessions, state, {
+      ...ALL_ENABLED,
+      syncRemoteDeletions: false
+    }),
+    []
+  );
+});
+
+test("does not delete when the cloud list only has malformed entries and the toggle is off", () => {
   const sessions = [makeSession("s1", 100)];
   const state = makeState({ syncedFiles: { s1: 100 } });
   const files = [{ id: "no-name" }, { name: "", id: "empty-name" }];
-  assert.deepEqual(getShouldDeleteSessions(files, sessions, state, ALL_ENABLED), []);
+  assert.deepEqual(
+    getShouldDeleteSessions(files, sessions, state, {
+      ...ALL_ENABLED,
+      syncRemoteDeletions: false
+    }),
+    []
+  );
 });
 
 test("does not delete a session that has no ledger entry", () => {
@@ -365,10 +414,29 @@ test("isFileListSuspicious flags an empty list while the ledger is non-empty", (
   assert.equal(isFileListSuspicious([], state), true);
 });
 
+test("isFileListSuspicious flags an empty list while the ledger is non-empty with the toggle off", () => {
+  const state = makeState({ syncedFiles: { s1: 1 } });
+  assert.equal(isFileListSuspicious([], state, { syncRemoteDeletions: false }), true);
+});
+
+test("isFileListSuspicious accepts an empty list when remote deletions are enabled", () => {
+  const state = makeState({ syncedFiles: { s1: 1 } });
+  assert.equal(isFileListSuspicious([], state, { syncRemoteDeletions: true }), false);
+});
+
 test("isFileListSuspicious flags a 10 -> 4 partial list", () => {
   const syncedFiles = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`s${i}`, 1]));
   const files = Array.from({ length: 4 }, (_, i) => makeFile(`s${i}`, 1));
   assert.equal(isFileListSuspicious(files, makeState({ syncedFiles })), true);
+});
+
+test("isFileListSuspicious accepts a majority-shrunken list when remote deletions are enabled", () => {
+  const syncedFiles = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`s${i}`, 1]));
+  const files = Array.from({ length: 4 }, (_, i) => makeFile(`s${i}`, 1));
+  assert.equal(
+    isFileListSuspicious(files, makeState({ syncedFiles }), { syncRemoteDeletions: true }),
+    false
+  );
 });
 
 test("isFileListSuspicious accepts a 10 -> 5 list (exactly half present)", () => {

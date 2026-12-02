@@ -473,6 +473,17 @@ const run = async () => {
   );
 
   await step("do not delete for empty, suspicious, or malformed remote lists", async () => {
+    // The guard expectations below describe the default (toggle off) behavior.
+    // The previous step turned the toggle on, so reset it before checking them.
+    await driver.executeScript(() => {
+      const checkbox = document.getElementById("syncRemoteDeletions");
+      if (checkbox && checkbox.checked) checkbox.click();
+    });
+    await waitFor(async () => (await readSettings()).syncRemoteDeletions === false, Boolean, {
+      label: "syncRemoteDeletions disabled",
+      timeout: 10000
+    });
+
     const guardSessions = GUARD_SESSION_IDS.map((id, index) =>
       makeSession(id, `Guard session ${index + 1}`, Date.now() + 1000 + index)
     );
@@ -538,6 +549,54 @@ const run = async () => {
     log(
       `guard_baseline_count=${baselineIds.length} empty=suspicious suspicious=suspicious malformed=listError`
     );
+  });
+
+  await step("delete local sessions when an opted-in sync sees the cloud emptied", async () => {
+    await driver.executeScript(() => {
+      const checkbox = document.getElementById("syncRemoteDeletions");
+      if (checkbox && !checkbox.checked) checkbox.click();
+    });
+    await waitFor(async () => (await readSettings()).syncRemoteDeletions === true, Boolean, {
+      label: "syncRemoteDeletions enabled",
+      timeout: 10000
+    });
+
+    const deletedIds = [
+      "77777777-7777-4777-8777-777777777777",
+      "88888888-8888-4888-8888-888888888888"
+    ];
+    const sessions = deletedIds.map((id, index) =>
+      makeSession(id, `Opt-in session ${index + 1}`, Date.now() + 40000 + index)
+    );
+    for (const session of sessions) await send({ message: "save", session });
+
+    const upload = await send({ message: "syncCloud" });
+    expect(upload?.status === "complete", `opt-in upload failed: ${JSON.stringify(upload)}`);
+    expect(upload.uploaded === 2, `expected two opt-in uploads: ${JSON.stringify(upload)}`);
+    for (const id of deletedIds) {
+      expect(
+        server.state.files.has(`${DAV_PATH}${id}.json`),
+        `opt-in session ${id} missing on the server`
+      );
+    }
+
+    // Simulate the user deleting every file directly on the WebDAV server. The
+    // provider still answers with a structurally complete listing, so with the
+    // toggle on the empty list is authoritative and local copies must go.
+    server.state.files.clear();
+
+    const result = await send({ message: "syncCloud" });
+    expect(result?.status === "complete", `opt-in delete sync failed: ${JSON.stringify(result)}`);
+    expect(
+      result.deletedLocal >= 2,
+      `opt-in sync did not delete locally: ${JSON.stringify(result)}`
+    );
+
+    const remainingIds = (await localSessions()).map(item => item.id);
+    for (const id of deletedIds) {
+      expect(!remainingIds.includes(id), `opted-in session ${id} is still local`);
+    }
+    log(`opt_in_deleted_local=${result.deletedLocal} cloud_emptied=yes`);
   });
 
   await step("keep provider state isolated across a provider switch", async () => {

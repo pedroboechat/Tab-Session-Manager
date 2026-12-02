@@ -193,11 +193,12 @@ test("incomplete list aborts without state writes", async () => {
   assert.deepEqual(h.calls.delete, []);
 });
 
-test("empty list with a populated ledger is suspicious and does not delete", async () => {
+test("empty list with a populated ledger is suspicious and does not delete with the toggle off", async () => {
   const h = createHarness({
     allState: makeAllState(GOOGLE, { syncedFiles: { s1: 100 } }),
     sessions: [makeSession("s1", 100)],
-    files: []
+    files: [],
+    settings: { ...ALL_ENABLED, syncRemoteDeletions: false }
   });
 
   const result = await h.run();
@@ -207,7 +208,7 @@ test("empty list with a populated ledger is suspicious and does not delete", asy
   assert.deepEqual(h.calls.deleteLocal, []);
 });
 
-test("partially truncated list is suspicious and does not delete", async () => {
+test("partially truncated list is suspicious and does not delete with the toggle off", async () => {
   const h = createHarness({
     allState: makeAllState(GOOGLE, {
       syncedFiles: { s1: 1, s2: 1, s3: 1, s4: 1 }
@@ -218,7 +219,8 @@ test("partially truncated list is suspicious and does not delete", async () => {
       makeSession("s3", 1),
       makeSession("s4", 1)
     ],
-    files: [makeFile("s1", 1)]
+    files: [makeFile("s1", 1)],
+    settings: { ...ALL_ENABLED, syncRemoteDeletions: false }
   });
 
   const result = await h.run();
@@ -226,6 +228,61 @@ test("partially truncated list is suspicious and does not delete", async () => {
   assert.equal(result.status, "suspicious");
   assert.equal(h.calls.saved.length, 0);
   assert.deepEqual(h.calls.deleteLocal, []);
+});
+
+test("WebDAV empty listing deletes ledgered local sessions when remote deletions are enabled", async () => {
+  const autoSave = makeSession("auto-save", 100, ["regular"]);
+  const userSaved = makeSession("user-saved", 100, ["user"]);
+  const h = createHarness({
+    provider: WEBDAV,
+    allState: makeAllState(WEBDAV, {
+      syncedFiles: { "auto-save": 100, "user-saved": 100 },
+      hasCompletedInitialSync: true
+    }),
+    sessions: [autoSave, userSaved],
+    files: [],
+    listResult: { ok: true, complete: true, files: [] },
+    settings: {
+      ...ALL_ENABLED,
+      syncRemoteDeletions: true
+    }
+  });
+
+  const result = await h.run();
+
+  assert.equal(result.status, "complete");
+  assert.equal(result.deletedLocal, 2);
+  assert.deepEqual(h.calls.deleteLocal.sort(), ["auto-save", "user-saved"]);
+  assert.deepEqual(h.calls.notify.sort(), ["auto-save", "user-saved"]);
+  const saved = h.getStored()[WEBDAV];
+  assert.deepEqual(saved.syncedFiles, {});
+  assert.equal(saved.hasCompletedInitialSync, true);
+});
+
+test("WebDAV empty listing keeps ledgered local sessions when remote deletions are disabled", async () => {
+  const autoSave = makeSession("auto-save", 100, ["regular"]);
+  const userSaved = makeSession("user-saved", 100, ["user"]);
+  const h = createHarness({
+    provider: WEBDAV,
+    allState: makeAllState(WEBDAV, {
+      syncedFiles: { "auto-save": 100, "user-saved": 100 },
+      hasCompletedInitialSync: true
+    }),
+    sessions: [autoSave, userSaved],
+    files: [],
+    listResult: { ok: true, complete: true, files: [] },
+    settings: {
+      ...ALL_ENABLED,
+      syncRemoteDeletions: false
+    }
+  });
+
+  const result = await h.run();
+
+  assert.equal(result.status, "suspicious");
+  assert.equal(h.calls.saved.length, 0);
+  assert.deepEqual(h.calls.deleteLocal, []);
+  assert.deepEqual(h.calls.notify, []);
 });
 
 // ---------------------------------------------------------------------------

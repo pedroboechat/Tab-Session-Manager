@@ -126,7 +126,7 @@ export const createCloudSyncEngine = deps => {
     }
 
     const files = getUsableFiles(listResult.files);
-    if (isFileListSuspicious(files, providerState)) {
+    if (isFileListSuspicious(files, providerState, settings)) {
       return { ok: false, status: "suspicious", reason: "suspicious_list" };
     }
 

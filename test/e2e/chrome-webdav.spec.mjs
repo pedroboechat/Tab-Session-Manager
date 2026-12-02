@@ -462,6 +462,10 @@ test.describe.serial("Chrome WebDAV smoke", () => {
   });
 
   test("does not delete for empty, suspicious, or malformed remote lists", async () => {
+    // The guard expectations below describe the default (toggle off) behavior.
+    // Earlier tests turned the toggle on, so reset it before checking them.
+    await setCheckbox("syncRemoteDeletions", false);
+
     const guardSessions = GUARD_SESSION_IDS.map((id, index) =>
       makeSession(id, `Guard session ${index + 1}`, Date.now() + 1000 + index)
     );
@@ -495,6 +499,38 @@ test.describe.serial("Chrome WebDAV smoke", () => {
 
     server.state.mode = "normal";
     expect(davRequests().filter(entry => entry.method === "DELETE").length).toBe(deleteCountBefore);
+  });
+
+  test("deletes local sessions when an opted-in sync sees the cloud emptied", async () => {
+    await setCheckbox("syncRemoteDeletions", true);
+
+    const deletedIds = [
+      "77777777-7777-4777-8777-777777777777",
+      "88888888-8888-4888-8888-888888888888"
+    ];
+    const sessions = deletedIds.map((id, index) =>
+      makeSession(id, `Opt-in session ${index + 1}`, Date.now() + 40000 + index)
+    );
+    for (const session of sessions) await send({ message: "save", session });
+
+    const upload = await syncCloud();
+    expect(upload?.status).toBe("complete");
+    expect(upload.uploaded).toBe(2);
+    for (const id of deletedIds) {
+      expect(server.state.files.has(`/dav/sessions/${id}.json`)).toBe(true);
+    }
+
+    // Simulate the user deleting every file directly on the WebDAV server. The
+    // provider still answers with a structurally complete listing, so with the
+    // toggle on the empty list is authoritative and local copies must go.
+    server.state.files.clear();
+
+    const result = await syncCloud();
+    expect(result?.status).toBe("complete");
+    expect(result.deletedLocal).toBeGreaterThanOrEqual(2);
+
+    const remainingIds = (await localSessions()).map(item => item.id);
+    for (const id of deletedIds) expect(remainingIds).not.toContain(id);
   });
 
   test("keeps provider state isolated across a provider switch", async () => {

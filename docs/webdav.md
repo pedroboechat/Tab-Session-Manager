@@ -97,9 +97,17 @@ When enabled, TSM deletes a local session only when all of these hold:
   synced;
 - the session is not in the current cloud listing;
 - the session was not just queued for a local-to-remote deletion;
-- the cloud listing is non-empty and not flagged as suspicious.
+- the provider returned a complete listing.
 
-If anything looks wrong, TSM aborts the pass and deletes nothing.
+When the toggle is on, a complete but empty or shrunken listing is treated as
+authoritative: if you delete the files directly on the server, the next sync
+deletes the matching ledgered local sessions. When the toggle is off, TSM keeps
+the conservative guard instead: an empty listing, or a ledger of four or more
+sessions with fewer than half of them present, is treated as suspicious and
+nothing is deleted.
+
+Incomplete, failed, or malformed listings always abort the pass regardless of the
+toggle. If anything looks wrong, TSM deletes nothing.
 
 ## Last-write-wins and limitations
 
@@ -123,18 +131,20 @@ metadata from the file body. Files that are not valid TSM sessions are ignored.
 
 ## Residual risk: a partial listing that looks complete
 
-TSM guards against obviously bad listings. After a successful initial sync, it
-aborts when the listing is empty, and it aborts when a ledger of four or more
-sessions suddenly has fewer than half of its sessions present. It also marks a
-listing incomplete when metadata cannot be recovered for some entries.
+TSM guards against obviously bad listings. When `syncRemoteDeletions` is off
+(the default), after a successful initial sync it aborts when the listing is
+empty, and it aborts when a ledger of four or more sessions suddenly has fewer
+than half of its sessions present. It also marks a listing incomplete when
+metadata cannot be recovered for some entries.
 
 That guard is a heuristic. A server can return a structurally valid `207
 Multi-Status` response that is silently missing some folders or files while
 looking complete to the client. TSM cannot distinguish that from a genuine set of
-remote deletions. If `syncRemoteDeletions` is on, such a listing could delete
-local sessions that still exist on the server. This is the main reason remote
-deletion is opt-in. Leave the toggle off unless you trust the server to return
-complete listings.
+remote deletions. Turning `syncRemoteDeletions` on accepts this residual risk: a
+structurally complete empty or shrunken listing is trusted, so such a listing
+could delete local sessions that still exist on the server. This is the main
+reason remote deletion is opt-in. Leave the toggle off unless you trust the
+server to return complete listings.
 
 ## Troubleshooting
 
@@ -147,8 +157,10 @@ complete listings.
   path, including the folder name.
 - **405 or failed connection test**: the endpoint does not allow `PROPFIND`, or
   it is not a WebDAV endpoint.
-- **Sync error badge, empty listing**: the server returned no usable sessions.
-  TSM refuses to treat this as "everything was deleted" and aborts.
+- **Sync error badge, empty listing**: with `syncRemoteDeletions` off, the server
+  returned no usable sessions and TSM refuses to treat this as "everything was
+  deleted" and aborts. With the toggle on, a complete empty listing is treated as
+  real remote deletions and the matching local sessions are removed.
 - **Permission denied**: the native host permission prompt was declined. Click
   Sign in again and approve it, or grant access in the browser's extension
   settings.

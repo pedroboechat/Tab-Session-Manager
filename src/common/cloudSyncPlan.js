@@ -164,8 +164,6 @@ export const getShouldDeleteSessions = (files, sessions, state = {}, settings = 
   if (!settings.syncRemoteDeletions) return [];
 
   const usableFiles = getUsableFiles(files);
-  if (usableFiles.length === 0) return [];
-
   const cloudIds = new Set(usableFiles.map(file => file.name));
   const removed = new Set(getRemovedQueue(state));
   const syncedFiles = getSyncedFiles(state);
@@ -185,11 +183,18 @@ export const getShouldDeleteSessions = (files, sessions, state = {}, settings = 
  * Heuristic guard against trusting an empty or suddenly truncated cloud list.
  * Returns true when the caller must abort without deleting or advancing state.
  *
+ * When the user opts into `syncRemoteDeletions`, an explicitly complete
+ * listing is authoritative: an empty or majority-shrunken list is treated as
+ * real remote deletions, not as a server fault. The incomplete/failed/malformed
+ * checks stay in the engine and still abort regardless of this toggle.
+ *
  * @param {CloudFile[]} files
  * @param {ProviderSyncState} state
+ * @param {Object} settings
  * @returns {boolean}
  */
-export const isFileListSuspicious = (files, state = {}) => {
+export const isFileListSuspicious = (files, state = {}, settings = {}) => {
+  if (settings && settings.syncRemoteDeletions === true) return false;
   if (!state || !state.hasCompletedInitialSync) return false;
 
   const ledgerIds = Object.keys(getSyncedFiles(state));
