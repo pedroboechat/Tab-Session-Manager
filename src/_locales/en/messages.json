@@ -518,6 +518,9 @@
   "cloudSyncNeedsSyncLabel": {
     "message": "Sessions need to be synced. Click to sync."
   },
+  "cloudSyncInProgressLabel": {
+    "message": "Cloud sync is running."
+  },
   "enabledCloudSyncLabel": {
     "message": "Enable cloud sync (Beta)"
   },

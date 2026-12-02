@@ -19,6 +19,16 @@ test("error wins over needsSync and uses the error badge", () => {
   });
 });
 
+test("in-progress statuses win over needsSync", () => {
+  for (const status of ["pending", "download", "upload", "delete"]) {
+    assert.deepEqual(getCloudSyncButtonPresentation({ status, needsSync: true }), {
+      titleKey: "cloudSyncInProgressLabel",
+      showBadge: true,
+      isError: false
+    });
+  }
+});
+
 test("needsSync is used when there is no error", () => {
   assert.deepEqual(getCloudSyncButtonPresentation({ status: "complete", needsSync: true }), {
     titleKey: "cloudSyncNeedsSyncLabel",

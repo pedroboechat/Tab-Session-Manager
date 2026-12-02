@@ -7,7 +7,7 @@
  * message lookup at the edge: this module returns i18n message keys, never
  * translated strings.
  *
- * Precedence: signInRequired > error > needsSync > default.
+ * Precedence: signInRequired > error > in-progress > needsSync > default.
  *
  * @typedef {Object} CloudSyncButtonPresentation
  * @property {string} titleKey       i18n key for the button title/aria-label
@@ -25,6 +25,9 @@ export const getCloudSyncButtonPresentation = ({ status, needsSync } = {}) => {
   }
   if (status === "error") {
     return { titleKey: "cloudSyncErrorLabel", showBadge: true, isError: true };
+  }
+  if (status === "pending" || status === "download" || status === "upload" || status === "delete") {
+    return { titleKey: "cloudSyncInProgressLabel", showBadge: true, isError: false };
   }
   if (needsSync === true) {
     return { titleKey: "cloudSyncNeedsSyncLabel", showBadge: true, isError: false };
