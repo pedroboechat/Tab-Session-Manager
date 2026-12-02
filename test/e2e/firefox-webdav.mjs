@@ -556,11 +556,39 @@ const run = async () => {
     expect(!googleResult, `Google sync unexpectedly ran: ${JSON.stringify(googleResult)}`);
 
     const afterSwitch = await readCloudState();
-    expect(!afterSwitch.google_drive, "Google Drive state was created without sign-in");
+    // The one-time legacy migration intentionally seeds the inactive provider
+    // with a default state object, so its presence is allowed. It must be inert:
+    // no identity, ledger, queue, or completed-sync flag leaked into it.
+    const inactive = afterSwitch.google_drive || {};
+    expect(
+      (inactive.identity ?? null) === null,
+      `inactive provider is not inert (identity): ${JSON.stringify(inactive)}`
+    );
+    expect(
+      Object.keys(inactive.syncedFiles ?? {}).length === 0,
+      `inactive provider is not inert (syncedFiles): ${JSON.stringify(inactive)}`
+    );
+    expect(
+      (inactive.removedQueue ?? []).length === 0,
+      `inactive provider is not inert (removedQueue): ${JSON.stringify(inactive)}`
+    );
+    expect(
+      (inactive.hasCompletedInitialSync ?? false) === false,
+      `inactive provider is not inert (hasCompletedInitialSync): ${JSON.stringify(inactive)}`
+    );
+    // The active provider must be untouched by the switch.
     expect(afterSwitch.webdav.identity === webdavBefore.identity, "WebDAV identity changed");
     expect(
-      Object.keys(afterSwitch.webdav.syncedFiles).length === syncedCountBefore,
+      JSON.stringify(afterSwitch.webdav.syncedFiles) === JSON.stringify(webdavBefore.syncedFiles),
       "WebDAV ledger changed"
+    );
+    expect(
+      JSON.stringify(afterSwitch.webdav.removedQueue) === JSON.stringify(webdavBefore.removedQueue),
+      "WebDAV queue changed"
+    );
+    expect(
+      Object.keys(afterSwitch.webdav.syncedFiles).length === syncedCountBefore,
+      "WebDAV ledger size changed"
     );
     log(`provider_switch_webdav_identity=${afterSwitch.webdav.identity}`);
     await screenshot("task-20-09-provider-switch.png");

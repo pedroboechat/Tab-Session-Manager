@@ -513,8 +513,18 @@ test.describe.serial("Chrome WebDAV smoke", () => {
     expect(googleResult).toBeFalsy();
 
     const afterSwitch = await readCloudState();
-    expect(afterSwitch.google_drive).toBeFalsy();
+    // The one-time legacy migration intentionally seeds the inactive provider
+    // with a default state object, so its presence is allowed. It must be inert:
+    // no identity, ledger, queue, or completed-sync flag leaked into it.
+    const inactive = afterSwitch.google_drive || {};
+    expect(inactive.identity ?? null).toBeNull();
+    expect(inactive.syncedFiles ?? {}).toEqual({});
+    expect(inactive.removedQueue ?? []).toEqual([]);
+    expect(inactive.hasCompletedInitialSync ?? false).toBe(false);
+    // The active provider must be untouched by the switch.
     expect(afterSwitch.webdav.identity).toBe(webdavBefore.identity);
+    expect(afterSwitch.webdav.syncedFiles).toEqual(webdavBefore.syncedFiles);
+    expect(afterSwitch.webdav.removedQueue).toEqual(webdavBefore.removedQueue);
     expect(Object.keys(afterSwitch.webdav.syncedFiles).length).toBe(syncedCountBefore);
     await capture("task-19-09-provider-switch.png", page.locator(".cloud-sync-button"));
 
