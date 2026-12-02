@@ -31,6 +31,7 @@ import Error from "./Error";
 import DonationMessage from "./DonationMessage";
 import "../styles/PopupPage.scss";
 import { makeSearchInfo } from "../../common/makeSearchInfo";
+import { getActiveProviderSyncState, getNeedsSync } from "../../common/needsSync.js";
 
 const logDir = "popup/components/PopupPage";
 
@@ -113,7 +114,7 @@ export default class PopupPage extends Component {
     }
 
     this.themeClass = getSettings("theme") + "-theme";
-    document.body.classList.add(this.themeClass)
+    document.body.classList.add(this.themeClass);
 
     this.setState({
       sortValue: getSettings("sortValue") || "newest",
@@ -167,29 +168,24 @@ export default class PopupPage extends Component {
   };
 
   calcNeedsSync = (sessions, syncStatus = null) => {
-    const shouldShowCloudSync = getSettings("signedInEmail") || getSettings("webdavSignedIn");
-    const lastSyncTime = getSettings("lastSyncTime");
-    const removedQueue = getSettings("removedQueue") || [];
-    const includesAutoSaveToSync = getSettings("includesAutoSaveToSync");
-    if (!shouldShowCloudSync) return false;
-
     // If sync is currently in progress, show the indicator
     if (syncStatus && syncStatus.status !== "none" && syncStatus.status !== "complete") {
       return true;
     }
 
-    const shouldDelete = removedQueue.length > 0;
-    const shouldUpload = sessions
-      .filter(session => !session.tag.includes("temp"))
-      .filter(
-        session =>
-          includesAutoSaveToSync ||
-          (!session.tag.includes("regular") &&
-            !session.tag.includes("winClose") &&
-            !session.tag.includes("browserExit"))
-      )
-      .some(session => session.lastEditedTime > lastSyncTime);
-    return shouldDelete || shouldUpload;
+    const settings = {
+      cloudProvider: getSettings("cloudProvider"),
+      cloudSyncState: getSettings("cloudSyncState"),
+      signedInEmail: getSettings("signedInEmail"),
+      webdavSignedIn: getSettings("webdavSignedIn"),
+      webdavServerUrl: getSettings("webdavServerUrl"),
+      syncUserSavedSessions: getSettings("syncUserSavedSessions"),
+      syncRegularSessions: getSettings("syncRegularSessions"),
+      syncWinCloseSessions: getSettings("syncWinCloseSessions"),
+      syncBrowserExitSessions: getSettings("syncBrowserExitSessions")
+    };
+    const providerState = getActiveProviderSyncState(settings);
+    return getNeedsSync(sessions, providerState, settings);
   };
 
   updateTagList = sessions => {
@@ -316,7 +312,7 @@ export default class PopupPage extends Component {
     const syncStatus = request.syncStatus;
     // Recalculate needsSync based on current sync status
     const needsSync = this.calcNeedsSync(this.state.sessions, syncStatus);
-    this.setState({ 
+    this.setState({
       syncStatus: syncStatus,
       needsSync: needsSync
     });

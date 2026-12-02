@@ -3,6 +3,7 @@ import browser from "webextension-polyfill";
 import log from "loglevel";
 import openUrl from "../actions/openUrl";
 import { getSettings } from "src/settings/settings";
+import { resolveActiveProvider, resolveProviderSignIn } from "../../common/providerMeta.js";
 import DonationMessage from "./DonationMessage";
 import { sendUndoMessage, sendRedoMessage } from "../actions/controlSessions";
 import UndoIcon from "../icons/undo.svg";
@@ -62,7 +63,12 @@ export default props => {
     });
   };
 
-  const shouldShowCloudSync = getSettings("signedInEmail") || getSettings("webdavSignedIn");
+  const activeProvider = resolveActiveProvider(getSettings("cloudProvider"));
+  const shouldShowCloudSync = resolveProviderSignIn(activeProvider, {
+    signedInEmail: getSettings("signedInEmail"),
+    webdavSignedIn: getSettings("webdavSignedIn"),
+    webdavServerUrl: getSettings("webdavServerUrl")
+  });
   const syncError = syncStatus.status === "signInRequired";
 
   return (

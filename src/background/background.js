@@ -150,6 +150,10 @@ const onMessageListener = async (request, sender, sendResponse) => {
       return await testWebDAVCredentials(request.serverUrl, request.username, request.password);
     case "syncCloud":
       return await syncCloud();
+    case "syncCloudAuto":
+      return syncCloudAuto();
+    case "autoSync":
+      return await handleAutoSyncAlarm();
     case "getSyncStatus":
       return getSyncStatus();
     case "applyDeviceName":
