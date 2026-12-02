@@ -126,6 +126,18 @@ export const createSettingsSync = ({ persist, writerId = createWriterId() } = {}
   };
 
   /**
+   * Drop one or more keys from the snapshot and enqueue a serialized write.
+   * Used to retire legacy settings after they have been migrated.
+   */
+  const remove = ids => {
+    const toRemove = Array.isArray(ids) ? ids : [ids];
+    const next = { ...current };
+    for (const id of toRemove) delete next[id];
+    current = next;
+    return enqueueWrite(current);
+  };
+
+  /**
    * Enqueue a write of the current snapshot without changing it.
    */
   const save = () => enqueueWrite(current);
@@ -163,6 +175,7 @@ export const createSettingsSync = ({ persist, writerId = createWriterId() } = {}
     get,
     set,
     replace,
+    remove,
     save,
     applyChange,
     getRevision

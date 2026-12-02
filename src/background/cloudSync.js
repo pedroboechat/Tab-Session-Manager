@@ -11,7 +11,7 @@ import {
   downloadFile,
   deleteFile
 } from "./cloudProviders";
-import { loadCloudSyncState, saveCloudSyncState } from "./cloudSyncState";
+import { ensureCloudSyncState, saveCloudSyncState } from "./cloudSyncState";
 import {
   getProviderState,
   withProviderState,
@@ -92,7 +92,7 @@ const engine = createCloudSyncEngine({
   download: (provider, fileId) => downloadFile(provider, fileId),
   delete: (provider, fileId) => deleteFile(provider, fileId),
   getSessions: () => getSessions(),
-  loadState: () => loadCloudSyncState(),
+  loadState: () => ensureCloudSyncState(),
   saveState: state => saveCloudSyncState(state),
   importSession: async (session, isUpdate) => {
     if (isUpdate) await updateSession(session, true, false, true);
@@ -153,12 +153,18 @@ export const syncCloud = async () => {
   }
 };
 
-export const pushRemovedQueue = id => {
+export const pushRemovedQueue = async id => {
   if (!isCloudSyncEnabled()) return;
 
   log.log(logDir, "pushRemovedQueue()", id);
   const provider = getActiveProvider();
-  const state = loadCloudSyncState();
+  let state;
+  try {
+    state = await ensureCloudSyncState();
+  } catch (error) {
+    log.error(logDir, "pushRemovedQueue() state migration failed", error);
+    return;
+  }
   const providerState = getProviderState(state, provider);
   if (providerState.removedQueue.includes(id)) return;
 

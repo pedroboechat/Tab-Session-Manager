@@ -1,7 +1,7 @@
 import browser from "webextension-polyfill";
 import log from "loglevel";
 import { getSettings, setSettings } from "../settings/settings";
-import { loadCloudSyncState, saveCloudSyncState } from "./cloudSyncState.js";
+import { ensureCloudSyncState, saveCloudSyncState } from "./cloudSyncState.js";
 import { ensureProviderIdentity, normalizeIdentityUrl } from "../common/cloudSyncStateModel.js";
 import {
   normalizeWebDAVUrl,
@@ -103,7 +103,7 @@ export const signInWebDAV = async (serverUrl, username, password) => {
     await setSettings("cloudProvider", "webdav");
 
     const identity = `${normalizeIdentityUrl(normalizedUrl)}|${username}`;
-    const currentState = loadCloudSyncState();
+    const currentState = await ensureCloudSyncState();
     await saveCloudSyncState(ensureProviderIdentity(currentState, "webdav", identity));
 
     // Trigger an initial sync after sign-in.

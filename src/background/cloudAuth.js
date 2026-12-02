@@ -2,7 +2,7 @@ import browser from "webextension-polyfill";
 import log from "loglevel";
 import { clientId, clientSecret } from "../credentials";
 import { getSettings, setSettings } from "../settings/settings";
-import { loadCloudSyncState, saveCloudSyncState } from "./cloudSyncState";
+import { ensureCloudSyncState, saveCloudSyncState } from "./cloudSyncState";
 import { createGoogleAuth } from "../common/googleAuth.js";
 
 const logDir = "background/cloudAuth";
@@ -51,7 +51,7 @@ const googleAuth = createGoogleAuth({
   getAuthCode,
   getSettings,
   setSettings,
-  loadState: loadCloudSyncState,
+  loadState: ensureCloudSyncState,
   saveState: saveCloudSyncState,
   getRedirectURL: () => browser.identity.getRedirectURL(),
   clientId,

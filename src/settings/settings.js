@@ -54,6 +54,16 @@ export const getSettings = id => {
   return settingsSync.get(id);
 };
 
+/**
+ * Remove legacy settings keys after a one-time migration has persisted their
+ * replacement. Writes are serialized with every other settings write.
+ * @param {string[]} ids
+ */
+export const removeSettings = async ids => {
+  log.info(logDir, "removeSettings()", ids);
+  await settingsSync.remove(ids);
+};
+
 export const resetAllSettings = async () => {
   log.info(logDir, "resetAllSettings()");
   await settingsSync.replace({});
