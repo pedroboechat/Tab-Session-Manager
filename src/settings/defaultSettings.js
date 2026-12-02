@@ -300,8 +300,17 @@ export default [
             id: "cloudProvider",
             title: "cloudProviderLabel",
             captions: ["cloudProviderCaptionLabel"],
-            type: "hidden",
+            type: "none",
+            shouldShow: false,
             default: "google_drive"
+          },
+          {
+            id: "cloudSyncState",
+            title: "cloudSyncStateLabel",
+            captions: [],
+            type: "none",
+            shouldShow: false,
+            default: {}
           },
           {
             id: "enabledAutoSync",
@@ -343,6 +352,13 @@ export default [
             captions: [],
             type: "checkbox",
             default: true
+          },
+          {
+            id: "syncRemoteDeletions",
+            title: "syncRemoteDeletionsLabel",
+            captions: ["syncRemoteDeletionsCaptionLabel"],
+            type: "checkbox",
+            default: false
           }
         ]
       }

@@ -1,14 +1,21 @@
 import browser from "webextension-polyfill";
 import log from "loglevel";
 import defaultSettings from "./defaultSettings";
+import { migrateSettingsObject } from "../common/settingsMigration.js";
+import {
+  redactSettingValue,
+  sanitizeSettingsForExport
+} from "../common/settingsPrivacy.js";
 
 const logDir = "settings/settings";
 let currentSettings = {};
 
 export const initSettings = async () => {
   const response = await browser.storage.local.get("Settings");
-  currentSettings = response.Settings || {};
-  let shouldSave = false;
+  const storedSettings = response.Settings || {};
+  currentSettings = migrateSettingsObject(storedSettings);
+  let shouldSave =
+    JSON.stringify(currentSettings) !== JSON.stringify(storedSettings);
 
   const pushSettings = element => {
     if (element.id == undefined || element.default == undefined) return;
@@ -36,7 +43,7 @@ export const initSettings = async () => {
 };
 
 export const setSettings = async (id, value) => {
-  log.info(logDir, "setSettings()", id, value);
+  log.info(logDir, "setSettings()", id, redactSettingValue(id, value));
   currentSettings[id] = value;
   await browser.storage.local.set({ Settings: currentSettings });
 };
@@ -65,6 +72,7 @@ export const exportSettings = async () => {
   for (const id of settingsIds) {
     settingsObj[id] = getSettings(id);
   }
+  settingsObj = sanitizeSettingsForExport(settingsObj);
 
   const downloadUrl = URL.createObjectURL(
     new Blob([JSON.stringify(settingsObj, null, "  ")], {
