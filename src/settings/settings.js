@@ -2,25 +2,25 @@ import browser from "webextension-polyfill";
 import log from "loglevel";
 import defaultSettings from "./defaultSettings";
 import { migrateSettingsObject } from "../common/settingsMigration.js";
-import {
-  redactSettingValue,
-  sanitizeSettingsForExport
-} from "../common/settingsPrivacy.js";
+import { redactSettingValue, sanitizeSettingsForExport } from "../common/settingsPrivacy.js";
+import { createSettingsSync } from "../common/settingsSync.js";
 
 const logDir = "settings/settings";
-let currentSettings = {};
+
+const settingsSync = createSettingsSync({
+  persist: settings => browser.storage.local.set({ Settings: settings })
+});
 
 export const initSettings = async () => {
   const response = await browser.storage.local.get("Settings");
   const storedSettings = response.Settings || {};
-  currentSettings = migrateSettingsObject(storedSettings);
-  let shouldSave =
-    JSON.stringify(currentSettings) !== JSON.stringify(storedSettings);
+  const migratedSettings = migrateSettingsObject(storedSettings);
+  let shouldSave = JSON.stringify(migratedSettings) !== JSON.stringify(storedSettings);
 
   const pushSettings = element => {
     if (element.id == undefined || element.default == undefined) return;
-    if (currentSettings[element.id] == undefined) {
-      currentSettings[element.id] = element.default;
+    if (migratedSettings[element.id] == undefined) {
+      migratedSettings[element.id] = element.default;
       shouldSave = true;
     }
   };
@@ -39,29 +39,28 @@ export const initSettings = async () => {
   };
 
   fetchDefaultSettings();
-  if (shouldSave) await browser.storage.local.set({ Settings: currentSettings });
+  settingsSync.load(migratedSettings);
+  if (shouldSave) await settingsSync.save();
 };
 
 export const setSettings = async (id, value) => {
   log.info(logDir, "setSettings()", id, redactSettingValue(id, value));
-  currentSettings[id] = value;
-  await browser.storage.local.set({ Settings: currentSettings });
+  await settingsSync.set(id, value);
 };
 
 export const getSettings = id => {
-  return currentSettings[id];
+  return settingsSync.get(id);
 };
 
 export const resetAllSettings = async () => {
   log.info(logDir, "resetAllSettings()");
-  currentSettings = {};
-  await browser.storage.local.set({ Settings: currentSettings });
+  await settingsSync.replace({});
   await initSettings();
 };
 
 export const handleSettingsChange = (changes, area) => {
   if (Object.keys(changes).includes("Settings")) {
-    currentSettings = changes.Settings.newValue;
+    settingsSync.applyChange(changes.Settings.newValue);
   }
 };
 
