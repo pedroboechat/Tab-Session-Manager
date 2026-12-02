@@ -290,6 +290,12 @@ test.describe.serial("Chrome WebDAV smoke", () => {
     const backupWarning = page.locator(".cloud-sync-warning");
     await expect(backupWarning).toBeVisible();
     await expect(backupWarning).toContainText("Back up your sessions");
+    await expect(
+      page.getByText(
+        "Save sessions to Google Drive or your WebDAV server and sync with other computers.",
+        { exact: true }
+      )
+    ).toBeVisible();
 
     await page.fill("#webdav-server-url", webdavServerUrl);
 
